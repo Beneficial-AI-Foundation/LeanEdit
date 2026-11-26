@@ -13,7 +13,7 @@ Network isolation, whole-app crash freedom and allocations within available RAM
 remain unproved. Local mode and preference persistence are separate controls.
 
 Open dist/LeanEdit-1.3.0/LeanEdit.app. The manual has full scope and assumptions.
-152 native assertions, 9 build-guard tests and 92 specification/proof checks pass.
+156 native assertions, 9 build-guard tests and 92 specification/proof checks pass.
 Successful Save now rejects lossy encoding before writing. If the saved bytes
 remain unchanged and OS reads succeed faithfully, reopening restores the complete
 saved Document and exactly the text supplied to Save (not cursor/undo state).
@@ -27,6 +27,8 @@ There are no automatic startup logs or document backups. The diagnostic launcher
 shows messages only in Terminal. Atomic saves use temporary files beside the target.
 These are component proofs; C/Tcl/macOS behavior, paging, crash reports, other
 programs and cloud sync are not verified. Desktop GUI validation is outstanding.
+The print preview wraps long lines without spaces, keeps a leading blank line and
+shows NUL as ␀ (HTML cannot carry U+0000); four native assertions check this page.
 
 LINUX AND WINDOWS
 The same 1.3.0 sources build for x86_64 Linux (X11/XWayland) and x86_64 Windows.
