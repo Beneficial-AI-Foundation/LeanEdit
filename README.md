@@ -8,6 +8,17 @@ Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
 Read the [user guide and verification report](LeanEdit.pdf), especially
 Sections 3.2–3.6 for what is proved and what remains open.
 
+## Download the Mac app
+
+**[Download LeanEdit 1.3.0 for Mac — Apple silicon](https://github.com/metegmark/LeanEdit/releases/download/v1.3.0/LeanEdit-AppleSilicon.zip)**
+
+Requires macOS 14 or later. Unzip the download and open `LeanEdit.app`.
+Sign into GitHub with access to this private repository to download it.
+
+The app ZIP and checksum are attached to the
+[GitHub release page, under Assets](https://github.com/metegmark/LeanEdit/releases/tag/v1.3.0).
+GitHub Releases are separate from the source folders listed above.
+
 ## Features
 
 - Multiple document windows, a live Window menu, split panes and explicit activation on editor clicks.
