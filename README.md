@@ -1,50 +1,106 @@
-# EditorLean
+# LeanEdit
 
-A native macOS text editor with its application logic written in Lean and a small C bridge to Tcl/Tk. The current version is 1.0.4 and targets Apple silicon on macOS 14 or later.
+LeanEdit is a native macOS text editor with application logic written in Lean,
+compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
+native desktop widgets. The current version is **1.2.1**.
 
-## Contents
+Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
+Read the [user guide and verification report](LeanEdit.pdf), especially
+Sections 3.2–3.6 for what is proved and what remains open.
 
-- `editor_lean/EditorLean.lean`: editor implementation and native/GUI self-tests.
-- `editor_lean/bridge.c`: Tcl/Tk and POSIX bridge.
-- `editor_lean/EditorLeanProofs.lean`: 21 universal theorems about selected editor operations.
-- `editor_lean/vendor/`: Tcl headers and Tcl/Tk license notices.
-- [EditorLean.pdf](EditorLean.pdf): user guide, test catalogue, and verification report.
-- `EditorLean.tex`: documentation source.
-- [editor_lean/README.txt](editor_lean/README.txt): detailed implementation, build, and diagnostic notes.
+## Features
 
-This repository preserves the original `editor_lean/` layout so the build and documentation scripts can run from the repository root. Generated C, build caches, logs, and packaged applications are excluded from version control.
+- Multiple document windows, a live Window menu, split panes and explicit activation on editor clicks.
+- Search and replacement, rectangular selections, indentation, paragraph filling, macros and undo.
+- UTF-8 files with BOM/newline handling, save-conflict checks and atomic replacement.
+- Local mode, enabled at startup under Preferences: blocks Shell and Print, uses a private clipboard and rejects remote-volume file access.
+- Admission limits: 16 MiB files, 8 MiB editable UTF-8 text, four windows, two panes per window, bounded undo, macros and shell output.
 
-## Build
+Local mode is an application policy. Other programs and cloud-sync services
+remain outside it. Resource limits reject oversized requests but do not reserve
+RAM or establish whole-application crash freedom.
 
-Prerequisites are Lean 4.35.0-rc3, Python 3, Apple Command Line Tools, Homebrew GMP and libuv static libraries, and a Tcl/Tk 9.0.4 runtime bundle. The Tcl/Tk runtime is an external dependency and is not included here. Its directory must contain `libtcl9.0.dylib`, `libtcl9tk9.0.dylib`, `_tcl_data`, `_tk_data`, and `tcl9`.
+## Source layout
+
+| Path | Contents |
+| --- | --- |
+| `leanedit/LeanEdit.lean` | Application logic |
+| `leanedit/LeanEditProofs.lean` | Formal proofs importing the application |
+| `leanedit/bridge.c` | Native macOS/Tcl/Tk bridge and bounded file IO |
+| `leanedit/resource_guard.tcl` | Clipboard and text-widget admission policy |
+| `leanedit/verification.json` | Theorem inventory and verified source hashes |
+| `leanedit/assets/` | Application icon source |
+| `vendor/` | Runtime dependency instructions and checksum manifest |
+| `LeanEdit.tex`, `LeanEdit.pdf` | Manual source and rendered manual |
+| `rebuild.py` | Complete build and verification workflow |
+
+Generated apps belong in `dist/`; build state in `.leanedit-build/`; temporary
+files in `tmp/`; generated C in `leanedit/generated/`. These are excluded from Git.
+Private conversation records and historical workspace archives are not published.
+
+## Build and verify
+
+Build on Apple silicon macOS with Python 3 and Pillow, Apple Command Line Tools,
+Lean **4.35.0-rc3**, Homebrew GMP and libuv static libraries, and LaTeX/latexmk.
+The application targets macOS 14 or later. The toolchain defaults to
+`~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3`.
+
+The Tcl/Tk **9.0.4** runtime is an external build dependency, not included in Git.
+Provide `vendor/tcltk-9.0.4/` containing `libtcl9.0.dylib`, `libtcl9tk9.0.dylib`,
+`_tcl_data/`, `_tk_data/` and `tcl9/`; see [vendor/README.md](vendor/README.md).
+The completed app bundles these dependencies and needs no build tools to run.
 
 ```sh
-python3 editor_lean/build.py --tk-bundle /absolute/path/to/TclTk/Frameworks
+python3 rebuild.py
 ```
 
-The build defaults to `~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3`; use `--toolchain` to override it. Without `--tk-bundle`, it looks for a previously packaged Python Editor runtime at `dist/Editor.app/Contents/Frameworks`.
+This runs process-guard tests, compiles Lean and C, runs native tests, signs and
+verifies the app, creates the ZIP, checks every theorem and its axiom dependencies,
+and compiles the manual. If a local `answers.tex` exists, it also rebuilds that
+private conversation PDF. Temporary files stay in the workspace.
 
-The script compiles the application, runs native self-tests, signs the bundle locally, and creates `dist/EditorLean.app` and `dist/EditorLean-AppleSilicon.zip`.
+Save work and quit the target app before replacing it. The build refuses to
+replace a running app or treat unavailable process inspection as proof it stopped.
+To create a separate app without replacing an existing one:
+
+```sh
+python3 rebuild.py --stage-only
+```
+
+The new release path is recorded in `.leanedit-build/last-staged-release.txt`.
+The normal output is `dist/LeanEdit.app`, with `Open LeanEdit.command`,
+`Diagnose LeanEdit.command` and `LeanEdit-AppleSilicon.zip` beside it.
+The prepared 1.2.1 workspace release is in `dist/LeanEdit-1.2.1/`; older apps
+remain untouched when process inspection is unavailable.
+
+To override the runtime or toolchain for an app-only build:
+
+```sh
+python3 leanedit/build.py --tk-bundle /path/to/runtime --toolchain /path/to/toolchain --stage-only
+```
+
+Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-```sh
-python3 editor_lean/check_proofs.py
-dist/EditorLean.app/Contents/MacOS/EditorLean --self-test
-```
-
-The proof checker compiles a fresh application import, checks all 21 theorems, audits their axioms, and regenerates `editor_lean/verification.json` and an ignored verification log. Set `EDITORLEAN_LEAN` to override the Lean executable.
-
-To rebuild the PDF, install a LaTeX distribution with `latexmk` and run:
+Version 1.2.1 passes **108 native assertions**, **9 process-guard tests** and
+**51 Lean theorem checks**, including all previously established results.
+The proofs cover selected editor operations, not the complete native executable.
+They include unchanged-file codec round trips, save-conflict rejection, UTF-8,
+indentation round trips, navigation bounds, Local-mode gates and bounded buffers.
 
 ```sh
-python3 editor_lean/build_document.py
+python3 leanedit/check_proofs.py
+python3 leanedit/build_document.py
 ```
 
-The GUI self-test must run in a normal logged-in desktop session and uses temporary editor windows and the clipboard:
+Desktop GUI validation remains outstanding in the restricted build session:
+the GUI suite aborts during native macOS initialization. Run it from a desktop
+Terminal against the app you just built; it opens windows and uses the clipboard:
 
 ```sh
-dist/EditorLean.app/Contents/MacOS/EditorLean --gui-self-test
+dist/LeanEdit.app/Contents/MacOS/LeanEdit --gui-self-test
 ```
 
-The existing release notes report 64 passing native tests. The diagnostic launcher has been confirmed to work; ordinary Finder activation and the full GUI suite remain unverified. The formal proofs cover selected operations, not the entire editor.
+Lean, Tcl/Tk, GMP and libuv license notices are included in the application.
+Tcl/Tk notices and Tcl headers are also retained in `leanedit/vendor/`.

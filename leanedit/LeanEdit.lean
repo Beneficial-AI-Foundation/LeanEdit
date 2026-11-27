@@ -1,4 +1,5 @@
 import Std
+import Init.Data.ByteArray.Lemmas
 
 /- NEdit-style Editor, rewritten in Lean. Tcl/Tk supplies native widgets only.
    No Python code or Python runtime is used by this program. -/
@@ -9,8 +10,40 @@ import Std
 @[extern "editor_tk_eval"] opaque tkEval (script : @& String) : IO String
 @[extern "editor_tk_words"] opaque words (value : @& String) : IO (Array String)
 @[extern "editor_tk_loop"] opaque tkLoop : IO Unit
-@[extern "editor_atomic_write"] opaque atomicWrite (path : @& String) (data : @& ByteArray) : IO Unit
+@[extern "editor_atomic_write"] opaque atomicWriteNative (path : @& String) (data : @& ByteArray) (localOnly : Bool) : IO Unit
+@[extern "editor_read_file"] opaque readFileNative (path : @& String) (limit : USize) (localOnly : Bool) : IO (Option ByteArray)
 @[extern "editor_is_word"] opaque isWordChar (codepoint : UInt32) : Bool
+
+-- Explicit admission limits, not a claim about all native heap allocations.
+def maxFileBytes : Nat := 16 * 1024 * 1024
+def maxTextBytes : Nat := 8 * 1024 * 1024
+def maxWindows : Nat := 4
+def maxPanes : Nat := 2
+def maxMacroBytes : Nat := 256 * 1024
+def maxMacroEvents : Nat := 256
+def maxShellBytes : Nat := 1024 * 1024
+def maxMatches : Nat := 10000
+initialize localMode : IO.Ref Bool ← IO.mkRef true
+initialize exportUsed : IO.Ref Bool ← IO.mkRef false
+initialize privateClipboard : IO.Ref String ← IO.mkRef ""
+
+def admitted (used limit : Nat) : Bool := decide (used ≤ limit)
+def budgetError : IO.Error := IO.userError "Resource limit exceeded. Your existing document has been kept."
+def localError : IO.Error := IO.userError "Local mode blocks this export. Change Preferences > Local mode to allow it."
+def withBudget {α : Type} (used limit : Nat) (body : IO α) : IO α :=
+  if admitted used limit then body else throw budgetError
+
+def withExport {α : Type} (localOnly : Bool) (body : IO α) : IO α :=
+  if localOnly then throw localError else body
+
+def fileAllowed (localOnly volumeLocal regular : Bool) (size : Nat) : Bool :=
+  regular && (!localOnly || volumeLocal) && admitted size maxFileBytes
+
+@[export editor_file_allowed] def nativeFileAllowed (localOnly volumeLocal regular : Bool)
+    (size : USize) : Bool := fileAllowed localOnly volumeLocal regular size.toNat
+
+def atomicWrite (path : String) (bytes : ByteArray) : IO Unit := do
+  withBudget bytes.size maxFileBytes (atomicWriteNative path bytes (← localMode.get))
 
 def cmd (args : Array String) : IO Unit := do discard <| tk args
 def script (value : String) : IO Unit := do discard <| tkEval value
@@ -31,10 +64,7 @@ structure Document where
   deriving Inhabited
 
 def readOptional (path : String) : IO (Option ByteArray) := do
-  try return some (← IO.FS.readBinFile path)
-  catch e => match e with
-    | .noFileOrDirectory .. => return none
-    | _ => throw e
+  readFileNative path maxFileBytes.toUSize (← localMode.get)
 
 def canonical (path : String) : IO String := do
   let p ← tk #["file","normalize",path]
@@ -42,24 +72,27 @@ def canonical (path : String) : IO String := do
   let parent := (System.FilePath.mk p).parent.getD "."
   return ((← IO.FS.realPath parent) / (System.FilePath.mk p).fileName.getD "untitled.txt").toString
 
-def decodeDocument (path : String) (raw : Option ByteArray) : IO Document := do
+def decodeDocumentData (path : String) (raw : Option ByteArray) : Except String Document := do
   match raw with
   | none => return {path}
   | some bytes =>
     let bom := bytes.size ≥ 3 && bytes[0]! == 239 && bytes[1]! == 187 && bytes[2]! == 191
     let content := if bom then bytes.extract 3 bytes.size else bytes
-    let some value := String.fromUTF8? content | throw <| IO.userError "This file is not valid UTF-8. Nothing was changed."
-    let chars := value.toList
-    let rest := chars.dropWhile (fun c => c != '\r' && c != '\n')
-    let newline := match rest with
-      | '\r' :: '\n' :: _ => "\r\n"
-      | '\r' :: _ => "\r"
-      | _ => "\n"
+    let some value := String.fromUTF8? content | throw "This file is not valid UTF-8. Nothing was changed."
+    let rest := value.dropWhile (fun c => c != '\r' && c != '\n')
+    let newline := if rest.startsWith "\r\n" then "\r\n" else if rest.startsWith '\r' then "\r" else "\n"
     return {path,original:=raw,bom,newline,text:=value.replace "\r\n" "\n" |>.replace "\r" "\n"}
+
+-- The IO loader uses exactly the pure decoder checked by the proof module.
+def decodeDocument (path : String) (raw : Option ByteArray) : IO Document :=
+  match decodeDocumentData path raw with
+  | .ok doc => pure doc
+  | .error message => throw <| IO.userError message
 
 def openDocument (path : String) : IO Document := do
   let path ← canonical path
-  decodeDocument path (← readOptional path)
+  let doc ← decodeDocument path (← readOptional path)
+  withBudget doc.text.utf8ByteSize maxTextBytes (pure doc)
 
 def encodeDocument (doc : Document) (text : String) : ByteArray :=
   if text == doc.text then doc.original.getD text.toUTF8
@@ -70,6 +103,7 @@ def saveDocument (doc : Document) (text path : String) (overwrite := false) : IO
   let existing ← readOptional path
   let expected := if path == doc.path then doc.original else none
   if !overwrite && existing != expected then throw <| IO.userError "CONFLICT: file changed on disk or destination already exists."
+  withBudget text.utf8ByteSize maxTextBytes (pure ())
   let bytes := encodeDocument doc text
   atomicWrite path bytes
   return {doc with path,text,original:=some bytes}
@@ -96,23 +130,28 @@ def delimiter (text : String) (offset : Nat) : Option Nat := Id.run do
       if depth == 0 then return some i
   return none
 
-def wordBoundary (text : String) (offset : Nat) (forward := false) : Nat := Id.run do
-  let chars := text.toList.toArray
-  let isWord := fun c : Char => isWordChar c.val
-  let mut i := min offset chars.size
+-- Total list operations replace the index-based loops. The classifier remains
+-- the same Unicode-aware C primitive; the bounds hold for any classifier.
+def wordBoundaryBy (isWord : Char → Bool) (text : String) (offset : Nat)
+    (forward : Bool) : Nat :=
+  let chars := text.toList
+  let start := min offset chars.length
   if forward then
-    while i < chars.size && isWord chars[i]! do i := i+1
-    while i < chars.size && !isWord chars[i]! do i := i+1
+    chars.length - (((chars.drop start).dropWhile isWord).dropWhile (fun c => !isWord c)).length
   else
-    while i > 0 && !isWord chars[i-1]! do i := i-1
-    while i > 0 && isWord chars[i-1]! do i := i-1
-  return i
+    (((chars.take start).reverse.dropWhile (fun c => !isWord c)).dropWhile isWord).length
+
+def wordBoundary (text : String) (offset : Nat) (forward := false) : Nat :=
+  wordBoundaryBy (fun c => isWordChar c.val) text offset forward
+
+def indentLine (line : String) (amount : Int) : String :=
+  if amount == 0 then line
+  else if amount > 0 then spaces amount.toNat ++ line
+  else if line.startsWith '\t' then charSlice line 1 line.length
+  else charSlice line (min amount.natAbs (line.toList.takeWhile (· == ' ')).length) line.length
 
 def indentText (s : String) (amount : Int) : String :=
-  join <| (s.splitOn "\n").map fun line =>
-    if amount > 0 then spaces amount.toNat ++ line
-    else if line.startsWith "\t" then charSlice line 1 line.length
-    else charSlice line (min amount.natAbs (line.toList.takeWhile (· == ' ')).length) line.length
+  join <| ((s.split '\n').toList.map (·.copy)).map (fun line => indentLine line amount)
 
 def fillText (s : String) : String := Id.run do
   let indent := leading s
@@ -184,10 +223,10 @@ def alert (id title body : String) : IO Unit := do discard <| message id title b
 def updateStatus (id : String) : IO Unit := do
   let w ← getWindow id
   let name := if w.doc.path == "" then "Untitled" else w.doc.path
-  cmd #["wm","title",id,(if ← dirty id then "* " else "") ++ name ++ " — EditorLean"]
+  cmd #["wm","title",id,(if ← dirty id then "* " else "") ++ name ++ " — LeanEdit"]
   let index := (← textCall id #["index","insert"]).splitOn "."
   let mode := if w.recording then "Recording" else if w.overtype then "Overtype" else "Insert"
-  cmd #[id++".status","configure","-text",s!"Line {index[0]!}, Column {number index[1]!+1}    |    {mode}    |    UTF-8    |    {name}"]
+  cmd #[id++".status","configure","-text",s!"Line {index[0]!}, Column {number index[1]!+1}    |    {mode}    |    UTF-8    |    {if ← localMode.get then "Local mode" else "Exports allowed"}    |    {name}"]
 
 def ranges (id : String) : IO (Array (String × String)) := do
   let mut values ← words (← textCall id #["tag","ranges","rectsel"])
@@ -203,6 +242,10 @@ def deselect (id : String) : IO Unit := do
 def insertText (id value : String) : IO Unit := do
   let rs ← ranges id
   let rectangular := (← textCall id #["tag","ranges","rectsel"]) != ""
+  let mut removed := 0
+  for (first,last) in rs do removed := removed + (← textCall id #["get",first,last]).utf8ByteSize
+  let copies := if rectangular then rs.size else 1
+  withBudget ((← contents id).utf8ByteSize - removed + copies * value.utf8ByteSize) maxTextBytes (pure ())
   textCmd id #["edit","separator"]
   if rectangular then
     for (a,b) in rs.reverse do textCmd id #["replace",a,b,value]
@@ -236,7 +279,7 @@ def ask (id title prompt initial : String) : IO (Option String) := do
   if ← widgetExists dialog then cmd #["destroy",dialog]
   cmd #["toplevel",dialog]; cmd #["wm","title",dialog,title]; cmd #["wm","transient",dialog,id]
   cmd #["label",dialog++".label","-text",prompt]; cmd #["pack",dialog++".label","-padx","20","-pady","10"]
-  cmd #["entry",dialog++".entry","-width","50","-exportselection","0"]
+  cmd #["entry",dialog++".entry","-width","50","-exportselection","0","-validate","key","-validatecommand","::leanedit::entryAllowed %P"]
   cmd #[dialog++".entry","insert","0",initial]; cmd #[dialog++".entry","selection","range","0","end"]
   cmd #["pack",dialog++".entry","-padx","20","-pady","8"]
   cmd #["set",id++"_answer",""]; cmd #["set",id++"_accepted","0"]
@@ -291,18 +334,36 @@ def focusPane (id pane : String) : IO Unit := do
   cmd #[id++".frame.h","configure","-command",← tk #["list",pane,"xview"]]
   cmd #[pane,"configure","-yscrollcommand",id++".frame.v set","-xscrollcommand",id++".frame.h set"]
 
+def activateWindow (id : String) : IO Unit := do
+  let w ← getWindow id
+  -- Respect modal dialogs: do not steal focus from a current grab.
+  if (← tk #["grab","current",id]) != "" then return
+  cmd #["wm","deiconify",id]
+  cmd #["raise",id]
+  focusPane id w.pane
+  cmd #["focus","-force",w.pane]
+
+def getClipboard : IO String := do
+  if ← localMode.get then return ← privateClipboard.get
+  tk #["clipboard","get"]
+
 def clipboard (id op : String) : IO Unit := do
-  if op == "paste" then insertText id (← tk #["clipboard","get"])
+  if op == "paste" then insertText id (← getClipboard)
   else
     let value ← selected id
+    withBudget value.utf8ByteSize maxTextBytes (pure ())
     if value != "" then
-      cmd #["clipboard","clear"]; cmd #["clipboard","append","--",value]
+      if ← localMode.get then privateClipboard.set value
+      else
+        exportUsed.set true
+        cmd #["clipboard","clear"]; cmd #["clipboard","append","--",value]
       if op == "cut" then insertText id ""
 
 def pasteColumn (id value : String) : IO Unit := do
   let rc := (← textCall id #["index","insert"]).splitOn "."
   let row := number rc[0]!
   let col := number rc[1]!
+  withBudget ((← contents id).utf8ByteSize + value.utf8ByteSize + (col+1) * (value.splitOn "\n").length) maxTextBytes (pure ())
   textCmd id #["edit","separator"]
   for (line,offset) in (value.splitOn "\n").zipIdx do
     let target := row+offset
@@ -319,6 +380,7 @@ def selectTo (id target : String) (rect := false) : IO Unit := do
   change id fun current => {current with anchor}
   if rect then
     let a := anchor.splitOn "."; let b := target.splitOn "."
+    withBudget (max (number a[0]!) (number b[0]!) - min (number a[0]!) (number b[0]!) + 1) maxMatches (pure ())
     for row in [min (number a[0]!) (number b[0]!):max (number a[0]!) (number b[0]!)+1] do
       textCmd id #["tag","add","rectsel",s!"{row}.{min (number a[1]!) (number b[1]!)}",s!"{row}.{max (number a[1]!) (number b[1]!)}"]
   else
@@ -355,7 +417,7 @@ def findDialog (id : String) (backwards := false) (replaceMode := false) : IO Un
   cmd #["set",id++"_query",w.query]; cmd #["set",id++"_replacement",w.replacement]; feedback id ""
   for (name,caption,varName,row) in [("query","Find (case sensitive)","_query","0"),("replacement","Replace with","_replacement","1")] do
     cmd #["label",p++".l"++name,"-text",caption]; cmd #["grid",p++".l"++name,"-row",row,"-column","0","-padx","8","-pady","6"]
-    cmd #["entry",p++"."++name,"-width","35","-textvariable",id++varName,"-exportselection","0"]
+    cmd #["entry",p++"."++name,"-width","35","-textvariable",id++varName,"-exportselection","0","-validate","key","-validatecommand","::leanedit::entryAllowed %P"]
     cmd #["grid",p++"."++name,"-row",row,"-column","1","-padx","8","-pady","6"]
   cmd #["frame",p++".buttons"]; cmd #["grid",p++".buttons","-row","2","-columnspan","2","-pady","8"]
   for (key,caption,action) in [("next","Find Next","find"),("replace","Replace","replace"),("all","Replace All","replaceall"),("close","Close","closefind")] do
@@ -385,8 +447,11 @@ def replaceMatches (id : String) (all := false) (backwards := false) : IO Unit :
       if first == "" then break
       let count ← tk #["set",id++"_length"]
       cursor ← textCall id #["index",first++"+"++count++"c"]
+      withBudget (hits.size + 1) maxMatches (pure ())
       hits := hits.push (first,cursor)
   else if (← selected id) == w.query then hits ← ranges id
+  let size := (← contents id).utf8ByteSize
+  withBudget (size - hits.size * w.query.utf8ByteSize + hits.size * w.replacement.utf8ByteSize) maxTextBytes (pure ())
   textCmd id #["edit","separator"]; textCmd id #["configure","-autoseparators","0"]
   try for (a,b) in hits.reverse do textCmd id #["replace",a,b,w.replacement]
   finally textCmd id #["configure","-autoseparators","1"]; textCmd id #["edit","separator"]
@@ -446,11 +511,16 @@ def transform (id action : String) (arg := "") : IO Unit := do
   let rs ← ranges id
   if action == "change_case" then
     let rs ← if rs.isEmpty then pure #[(← textCall id #["index","insert"],← textCall id #["index","insert+1c"])] else pure rs
-    textCmd id #["edit","separator"]
+    let mut replacements : Array (String × String × String) := #[]
+    let mut size := (← contents id).utf8ByteSize
     for (first,last) in rs.reverse do
       let value ← textCall id #["get",first,last]
-      let value ← tk #["string",if truth arg then "tolower" else "toupper",value]
-      textCmd id #["replace",first,last,value]
+      let replacement ← tk #["string",if truth arg then "tolower" else "toupper",value]
+      size := size - value.utf8ByteSize + replacement.utf8ByteSize
+      withBudget size maxTextBytes (pure ())
+      replacements := replacements.push (first,last,replacement)
+    textCmd id #["edit","separator"]
+    for (first,last,replacement) in replacements do textCmd id #["replace",first,last,replacement]
     textCmd id #["edit","separator"]
     return
   let mut first := if rs.isEmpty then "insert linestart" else rs[0]!.1
@@ -467,6 +537,11 @@ def transform (id action : String) (arg := "") : IO Unit := do
     while endRow+1 < lines.size && trim lines[endRow+1]! != "" do endRow := endRow+1
     first := s!"{row+1}.0"; last := s!"{endRow+1}.end"
   let value ← textCall id #["get",first,last]
+  if action == "shift_indent" then
+    let extra := (arg.toInt?.getD 4).toNat * (value.splitOn "\n").length
+    withBudget (value.utf8ByteSize + extra) maxTextBytes (pure ())
+  if action == "fill_paragraph" then
+    withBudget (value.utf8ByteSize + (leading value).utf8ByteSize * (value.length + 1)) maxTextBytes (pure ())
   let replacement := if action == "shift_indent" then indentText value (arg.toInt?.getD 4)
     else if action == "change_case" then if truth arg then value.toLower else value.toUpper
     else fillText value
@@ -500,22 +575,54 @@ def cancelOperation (id : String) : IO Unit := do
   change id fun c => {c with recording:=false,replaying:=false,repeatLeft:=0,job:=none}
   deselect id
 
+-- The stream accumulator carries its bound in its type; the proof is erased
+-- from native code. An oversized chunk is rejected before concatenation.
+structure BoundedBytes (limit : Nat) where
+  data : ByteArray
+  within : data.size ≤ limit
+
+def appendBounded {limit : Nat} (buffer : BoundedBytes limit) (chunk : ByteArray) :
+    Except String (BoundedBytes limit) :=
+  if h : buffer.data.size + chunk.size ≤ limit then
+    .ok ⟨buffer.data ++ chunk, by simpa only [ByteArray.size_append] using h⟩
+  else .error "Shell output exceeded 1 MiB; command stopped."
+
+def readStreamBounded (stream : IO.FS.Stream) (child : RunningChild) : IO String := do
+  let mut bytes : BoundedBytes maxShellBytes := ⟨ByteArray.empty, by simp⟩
+  repeat
+    let chunk ← stream.read 4096
+    if chunk.isEmpty then break
+    match appendBounded bytes chunk with
+    | .error message =>
+      try child.kill catch _ => pure ()
+      throw <| IO.userError message
+    | .ok next => bytes := next
+  let some text := String.fromUTF8? bytes.data | throw <| IO.userError "Shell output is not UTF-8."
+  return text
+
+def launchShellWithMode (localOnly : Bool) (command input : String)
+    (cwd : Option System.FilePath := none) : IO (RunningChild × Task (Except IO.Error IO.Process.Output)) :=
+  withExport localOnly do
+    withBudget command.utf8ByteSize 65536 (pure ())
+    withBudget input.utf8ByteSize maxTextBytes (pure ())
+    exportUsed.set true
+    let spawnArgs : IO.Process.SpawnArgs := {
+      cmd:="/bin/sh",args:=#["-c",command], cwd:=cwd,
+      stdin:=.piped,stdout:=.piped,stderr:=.piped,setsid:=true}
+    let (stdin,child) ← (← IO.Process.spawn spawnArgs).takeStdin
+    let writer ← IO.asTask (stdin.putStr input *> stdin.flush) .dedicated
+    let task ← IO.asTask (do
+      let output ← IO.asTask (readStreamBounded (IO.FS.Stream.ofHandle child.stdout) child) .dedicated
+      let errors ← IO.asTask (readStreamBounded (IO.FS.Stream.ofHandle child.stderr) child) .dedicated
+      let exitCode ← child.wait
+      let stdout ← IO.ofExcept output.get
+      let stderr ← IO.ofExcept errors.get
+      try IO.ofExcept writer.get catch _ => pure ()
+      return {exitCode,stdout,stderr} : IO IO.Process.Output) .dedicated
+    return (child,task)
+
 def launchShell (command input : String) (cwd : Option System.FilePath := none) : IO (RunningChild × Task (Except IO.Error IO.Process.Output)) := do
-  let spawnArgs : IO.Process.SpawnArgs := {
-    cmd:="/bin/sh",args:=#["-c",command],
-    cwd:=cwd,
-    stdin:=.piped,stdout:=.piped,stderr:=.piped,setsid:=true}
-  let (stdin,child) ← (← IO.Process.spawn spawnArgs).takeStdin
-  let writer ← IO.asTask (stdin.putStr input *> stdin.flush) .dedicated
-  let task ← IO.asTask (do
-    let output ← IO.asTask child.stdout.readToEnd .dedicated
-    let stderr ← child.stderr.readToEnd
-    let exitCode ← child.wait
-    let stdout ← IO.ofExcept output.get
-    -- A command may legitimately exit without consuming all of its input.
-    try IO.ofExcept writer.get catch _ => pure ()
-    return {exitCode,stdout,stderr} : IO IO.Process.Output) .dedicated
-  return (child,task)
+  launchShellWithMode (← localMode.get) command input cwd
 
 def startShell (id command : String) (filter inline : Bool) : IO Unit := do
   let w ← getWindow id
@@ -737,6 +844,24 @@ def shortcuts : Array (String × Array String) := #[
 
 -- Tk's %A substitution quotes a command argument, not an expression operand.
 -- Receive it in a procedure first so expr sees a variable instead of raw text.
+def resourceGuardScript : String := include_str "resource_guard.tcl"
+
+def initializePolicy : IO Unit := do
+  script resourceGuardScript
+  cmd #["set","::leanedit::local",if ← localMode.get then "1" else "0"]
+  cmd #["set","::leanedit::localChoice",if ← localMode.get then "1" else "0"]
+  cmd #["set","::leanedit::textLimit",toString maxTextBytes]
+
+def setLocalMode (enabled : Bool) : IO Unit := do
+  try
+    if enabled && !(← localMode.get) then
+      if (← exportUsed.get) || truth (← tk #["set","::leanedit::exported"]) || (← windows.get).any (·.job.isSome) then
+        throw <| IO.userError "Exports have already run in this session. Restart LeanEdit to enter Local mode. Previously exported data cannot be recalled."
+    localMode.set enabled
+    cmd #["set","::leanedit::local",if enabled then "1" else "0"]
+  finally
+    cmd #["set","::leanedit::localChoice",if ← localMode.get then "1" else "0"]
+
 def keyHandlerScript : String :=
   "proc ::editorKey {id character state} {\n" ++
   "  if {$character ne {} && ($state & 12) == 0} {\n" ++
@@ -746,9 +871,10 @@ def keyHandlerScript : String :=
   "}"
 
 def installBindings (id pane : String) : IO Unit := do
+  cmd #["::leanedit::wrapText",pane,id]
   script keyHandlerScript
   let tag := "EditorKeys"++pane
-  cmd #["bindtags",pane,← tk #["list",tag,pane,"Text",id,"all"]]
+  cmd #["bindtags",pane,← tk #["list","LeanEditActivate"++id,tag,pane,"Text",id,"all"]]
   for (key,args) in shortcuts do
     let pattern := if ["Copy","Cut","Paste"].contains key then "<<"++key++">>" else "<"++key++">"
     bindAction tag pattern id args
@@ -779,16 +905,35 @@ def menuItems : List (String × List (String × Array String × String)) := [
     ("Set Mark…",#["mark_dialog","0"],""),("Go to Mark…",#["mark_dialog","1"],""),
     ("Find Matching",#["match_bracket"],"Cmd+M"),("Find Definition",#["find_definition"],"Cmd+D"),
     ("Call Tip",#["find_definition","1"],"Cmd+'")]),
-  ("Preferences",[("Wrap Lines",#["wrap"],""),("Show / Hide Status",#["toggle_status"],""),
+  ("Preferences",[("Local mode and limits…",#["limits_help"],""),("Wrap Lines",#["wrap"],""),("Show / Hide Status",#["toggle_status"],""),
     ("Increase Font Size",#["change_font_size","1"],"Cmd++"),("Decrease Font Size",#["change_font_size","-1"],"Cmd+-")]),
   ("Shell",[("Execute Command…",#["shell_command","0"],""),("Filter Selection…",#["shell_command","1"],""),
     ("Execute Current Line",#["shell_line"],""),("Cancel",#["cancel_operation"],"Cmd+.")]),
   ("Macro",[("Learn / Finish",#["toggle_record"],""),("Replay",#["replay"],"Cmd+K"),("Repeat…",#["repeat_action"],"")]),
-  ("Windows",[("Split Pane",#["split_pane"],"Cmd+2"),("Close Pane",#["close_pane"],"Cmd+1"),
+  ("Window",[("Split Pane",#["split_pane"],"Cmd+2"),("Close Pane",#["close_pane"],"Cmd+1"),
     ("Next Document",#["switch_document","1"],""),("Previous Document",#["switch_document","-1"],"")]),
-  ("Help",[("Keyboard Shortcuts",#["shortcut_help"],"F1"),("About EditorLean",#["about"],"")])]
+  ("Help",[("Keyboard Shortcuts",#["shortcut_help"],"F1"),("About LeanEdit",#["about"],"")])]
+
+-- Rebuild on posting, so opening, closing, renaming and dirty-state changes
+-- never leave stale document entries. Tcl list construction quotes filenames.
+def refreshWindowMenu (id : String) : IO Unit := do
+  let menu := id++".menu.documents"
+  cmd #[menu,"delete","0","end"]
+  for (caption,items) in menuItems do
+    if caption == "Window" then
+      for (label,args,accelerator) in items do
+        cmd #[menu,"add","command","-label",label,"-accelerator",accelerator,
+          "-command",← actionScript id args]
+  cmd #[menu,"add","separator"]
+  for w in ← windows.get do
+    let name := if w.doc.path == "" then "Untitled "++(w.id.drop 2).toString else w.doc.path
+    let label := (if ← dirty w.id then "* " else "") ++ name
+    cmd #[menu,"add","command","-label",label,
+      "-command",← actionScript w.id #["activate"]]
 
 def newWindow (doc : Document := {}) : IO String := do
+  withBudget ((← windows.get).size + 1) maxWindows (pure ())
+  withBudget doc.text.utf8ByteSize maxTextBytes (pure ())
   serial.modify (·+1)
   let id := s!".e{← serial.get}"
   let pane := id++".frame.t0"
@@ -797,7 +942,7 @@ def newWindow (doc : Document := {}) : IO String := do
   cmd #["frame",id++".frame"]; cmd #["pack",id++".frame","-fill","both","-expand","1"]
   cmd #["grid","rowconfigure",id++".frame","0","-weight","1"]
   cmd #["grid","columnconfigure",id++".frame","0","-weight","1"]
-  cmd #["text",pane,"-undo","1","-maxundo","-1","-wrap","none","-font","Menlo 13","-background","#fffff4",
+  cmd #["text",pane,"-undo","1","-maxundo","8","-wrap","none","-font","Menlo 13","-background","#fffff4",
     "-foreground","#171717","-insertbackground","#171717","-exportselection","0","-selectbackground","#9ac7ef",
     "-selectforeground","#171717","-inactiveselectbackground","#9ac7ef","-padx","8","-pady","6"]
   cmd #["grid",pane,"-row","0","-column","0","-sticky","nsew"]
@@ -808,11 +953,18 @@ def newWindow (doc : Document := {}) : IO String := do
   cmd #["pack",id++".status","-fill","x"]
   cmd #["menu",id++".menu","-tearoff","0"]; cmd #[id,"configure","-menu",id++".menu"]
   for (caption,items) in menuItems do
-    let m := id++".menu."++caption.toLower
+    let m := id++".menu."++(if caption == "Window" then "documents" else caption.toLower)
     cmd #["menu",m,"-tearoff","0"]; cmd #[id++".menu","add","cascade","-label",caption,"-menu",m]
     for (label,args,accelerator) in items do
       cmd #[m,"add","command","-label",label,"-accelerator",accelerator,"-command",← actionScript id args]
+  cmd #[id++".menu.preferences","insert","0","checkbutton","-label","Local mode",
+    "-variable","::leanedit::localChoice","-command",← actionScript id #["toggle_local"]]
   windows.modify (·.push {id,pane,panes:=#[pane]})
+  cmd #[id++".menu.documents","configure","-postcommand",← actionScript id #["window_menu"]]
+  bindAction ("LeanEditActivate"++id) "<ButtonPress>" id #["activate"] false
+  for widget in #[id,id++".frame",id++".frame.v",id++".frame.h",id++".status"] do
+    let tags ← words (← tk #["bindtags",widget])
+    cmd #["bindtags",widget,← tk (#["list","LeanEditActivate"++id] ++ tags)]
   installBindings id pane
   focusPane id pane
   install id doc
@@ -822,7 +974,7 @@ def newWindow (doc : Document := {}) : IO String := do
 def openFile (id path : String) : IO String := do
   let doc ← openDocument path
   if let some existing := (← windows.get).find? (·.doc.path == doc.path) then
-    cmd #["raise",existing.id]; cmd #["focus",existing.pane]; return existing.id
+    activateWindow existing.id; return existing.id
   let w ← getWindow id
   if w.doc.path != "" || (← dirty id) then return ← newWindow doc
   install id doc
@@ -840,6 +992,7 @@ def layoutPanes (id : String) : IO Unit := do
 
 def splitPane (id : String) : IO Unit := do
   let w ← getWindow id
+  withBudget (w.panes.size + 1) maxPanes (pure ())
   serial.modify (·+1)
   let pane := id++s!".frame.p{← serial.get}"
   textCmd id #["peer","create",pane,"-font",s!"Menlo {w.font}","-background","#fffff4","-foreground","#171717",
@@ -853,12 +1006,19 @@ def closePane (id : String) : IO Unit := do
   if w.panes.size <= 1 then return
   let panes := w.panes.filter (· != w.pane)
   change id fun c => {c with panes,pane:=panes[0]!}
+  for pattern in ← words (← tk #["bind","EditorKeys"++w.pane]) do
+    cmd #["bind","EditorKeys"++w.pane,pattern,""]
   cmd #["destroy",w.pane]; layoutPanes id; cmd #["focus",panes[0]!]
 
 def closeWindow (id : String) : IO Unit := do
   cancelOperation id
+  for pane in (← getWindow id).panes do
+    for pattern in ← words (← tk #["bind","EditorKeys"++pane]) do
+      cmd #["bind","EditorKeys"++pane,pattern,""]
+  cmd #["unset","-nocomplain","::leanedit::undoBytes("++id++")","::leanedit::undoOps("++id++")"]
   windows.modify (·.filter (·.id != id))
   cmd #["destroy",id]
+  cmd #["bind","LeanEditActivate"++id,"<ButtonPress>",""]
   if (← windows.get).isEmpty then cmd #["destroy","."]
 
 def pollShell (id : String) : IO Unit := do
@@ -893,7 +1053,7 @@ def definition (id : String) (tip : Bool) : IO Unit := do
     folder := parent
   if tags == "" then tags ← tk #["tk_getOpenFile","-parent",id,"-title","Choose a ctags file"]
   if tags == "" then return
-  let data ← IO.FS.readFile tags
+  let data := (← openDocument tags).text
   for line in data.splitOn "\n" do
     let parts := line.splitOn "\t" |>.toArray
     if parts.size < 3 || parts[0]! != name then continue
@@ -916,17 +1076,22 @@ def definition (id : String) (tip : Bool) : IO Unit := do
     return
   alert id "Definition" ("No tags entry for "++name)
 
-def printText (id : String) : IO Unit := do
+def printTextWithMode (localOnly : Bool) (id : String) : IO Unit := withExport localOnly do
+  exportUsed.set true
   let value ← selected id
   let value ← if value == "" then contents id else pure value
+  withBudget (6 * value.utf8ByteSize + 1024) maxFileBytes (pure ())
   let escape := fun s : String => s.replace "&" "&amp;" |>.replace "<" "&lt;" |>.replace ">" "&gt;" |>.replace "\"" "&quot;"
   let (handle,path) ← IO.FS.createTempFile
-  handle.putStr ("<!doctype html><meta charset='utf-8'><title>Print — EditorLean</title><style>pre{white-space:pre-wrap;font:12px monospace}</style><pre>"++escape value++"</pre>")
+  handle.putStr ("<!doctype html><meta charset='utf-8'><title>Print — LeanEdit</title><style>pre{white-space:pre-wrap;font:12px monospace}</style><pre>"++escape value++"</pre>")
   handle.flush
   let html := path.toString++".html"
   IO.FS.rename path html
   discard <| IO.Process.output {cmd:="/usr/bin/open",args:=#[html]}
   alert id "Print" "The print preview opened in your browser. Use Command-P there to print."
+
+def printText (id : String) : IO Unit := do
+  printTextWithMode (← localMode.get) id
 
 def dispatch (id action : String) (args : Array String) : IO Unit := do
   let a := args[0]?.getD ""
@@ -934,6 +1099,14 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   let w ← getWindow id
   match action with
   | "status" => pure ()
+  | "limits_help" => alert id "Local mode and limits" "Local mode is on at startup. Shell and Print are blocked; copy/paste uses a private LeanEdit clipboard. File contents are restricted to local volumes. Other apps and cloud-sync services remain outside this control.\n\nLimits: 16 MiB per file, 8 MiB of editable text, 4 document windows, 2 panes each. Older undo history is discarded at the 8 MiB budget. Oversized input is refused without truncating the file."
+  | "toggle_local" =>
+    let enabled := truth (← tk #["set","::leanedit::localChoice"])
+    if !enabled && (← message id "Turn off Local mode?" "Shell commands, system clipboard and Print can export document data. Local mode cannot control other apps or cloud-sync services. Allow exports for this session?" "yesno") != "yes" then
+      cmd #["set","::leanedit::localChoice","1"]
+    else setLocalMode enabled
+  | "activate" => activateWindow id
+  | "window_menu" => refreshWindowMenu id
   | "focus" => focusPane id a
   | "modified" => if truth (← textCall id #["edit","modified"]) then textCmd id #["edit","modified","0"]
   | "mouse" =>
@@ -956,10 +1129,11 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   | "delete_span" => deleteSpan id a
   | "move_key" => moveCursor id a (truth b) (truth (args[2]?.getD "")) (truth (args[3]?.getD ""))
   | "clipboard" => clipboard id a
-  | "paste_column" => pasteColumn id (← tk #["clipboard","get"])
+  | "paste_column" => pasteColumn id (← getClipboard)
   | "primary_to_cursor" =>
     let mut value ← selected id
-    if value == "" then value ← tk #["selection","get","-selection","PRIMARY"]
+    if value == "" then
+      value ← if ← localMode.get then privateClipboard.get else tk #["selection","get","-selection","PRIMARY"]
     if truth a then
       for (first,last) in (← ranges id).reverse do textCmd id #["delete",first,last]
     deselect id
@@ -1069,7 +1243,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
       let prior ← previous.get
       pure ((all.find? (·.id == prior)).getD next)
       else pure next
-    cmd #["raise",target.id]; cmd #["focus",target.pane]
+    activateWindow target.id
   | "shell_command" =>
     if let some value ← ask id (if truth a then "Filter Selection" else "Execute Command") "Shell command" "" then
       if trim value != "" then startShell id value (truth a) false
@@ -1105,9 +1279,9 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   | "activate_menu" => cmd #["tk_popup",id++".menu.file",← tk #["winfo","rootx",id],← tk #["winfo","rooty",id],"0"]
   | "shortcut_help" =>
     let help := join (shortcuts.toList.map fun (key,values) => key++"    "++values[0]!)
-    let target ← newWindow {text:="EditorLean Keyboard Shortcuts\n\nControl shortcuts also have Command aliases on macOS.\n\n"++help}
-    cmd #["wm","title",target,"Keyboard Shortcuts — EditorLean"]
-  | "about" => alert id "About EditorLean" "EditorLean 1.0.4\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native ARM64 with leanc.\nTcl/Tk supplies the desktop widgets."
+    let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\nControl shortcuts also have Command aliases on macOS.\n\n"++help}
+    cmd #["wm","title",target,"Keyboard Shortcuts — LeanEdit"]
+  | "about" => alert id "About LeanEdit" "LeanEdit 1.2.1\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native ARM64 with leanc.\nTcl/Tk supplies the desktop widgets."
   | _ => throw <| IO.userError ("Unknown editor action: "++action)
 
 initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
@@ -1123,13 +1297,22 @@ initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
   if !(← windows.get).any (·.id == id) then return
   try
     let w ← getWindow id
-    let internal := ["focus","status","modified","mouse","watch","pollshell","macrostep","repeatstep","toggle_record","replay","repeat_action","cancel_operation"]
+    let internal := ["limits_help","toggle_local","activate","window_menu","focus","status","modified","mouse","watch","pollshell","macrostep","repeatstep","toggle_record","replay","repeat_action","cancel_operation"]
     if !internal.contains action && !w.replaying then
       let event := args.extract 1 args.size
+      let eventSize := event.foldl (fun n s => n + s.utf8ByteSize) 0
+      withBudget eventSize maxMacroBytes (pure ())
+      if w.recording then
+        let used := w.recorded.foldl (fun n e => n + e.foldl (fun m s => m + s.utf8ByteSize) 0) 0
+        if !(admitted (used+eventSize) maxMacroBytes && admitted (w.recorded.size+1) maxMacroEvents) then
+          change id fun c => {c with recording:=false}
+          throw <| IO.userError "Macro limit reached (256 events / 256 KiB). Recording stopped; action was not applied."
       change id fun c => {c with lastAction:=event,recorded:=if c.recording then c.recorded.push event else c.recorded}
     dispatch id action (args.extract 2 args.size)
     if (← windows.get).any (·.id == id) then updateStatus id
-  catch e => alert id "EditorLean" (toString e)
+  catch e =>
+    try alert id "LeanEdit" (toString e)
+    catch _ => IO.eprintln ("LeanEdit: "++toString e)
 
 initialize testsPassed : IO.Ref Nat ← IO.mkRef 0
 def check (name : String) (condition : Bool) : IO Unit := do
@@ -1144,7 +1327,7 @@ def selfTests : IO Unit := do
   check "native entry point stays on the macOS main thread" (← isMainThread)
   let worker ← IO.asTask (tkInit true) .dedicated
   let rejected := match worker.get with
-    | .error e => (toString e).startsWith "EditorLean must initialize"
+    | .error e => (toString e).startsWith "LeanEdit must initialize"
     | .ok _ => false
   check "GUI initialization rejects worker threads before entering AppKit" rejected
   tkInit false
@@ -1171,6 +1354,31 @@ def selfTests : IO Unit := do
     check "key handler leaves non-text and shortcut events alone"
       (status == "0" && (← callbackTest.get).isEmpty)
   check "typed text cannot execute Tcl commands" ((← tk #["info","exists","injected"]) == "0")
+  check "Local mode is enabled at startup" (← localMode.get)
+  let touched ← IO.mkRef false
+  expectFailure "budget rejects before executing its body" (withBudget 9 8 (touched.set true))
+  check "budget rejection has no side effects" (!(← touched.get))
+  withBudget 8 8 (touched.set true)
+  check "budget accepts its exact boundary" (← touched.get)
+  touched.set false
+  expectFailure "Local mode rejects export before its body" (withExport true (touched.set true))
+  check "export rejection has no side effects" (!(← touched.get))
+  expectFailure "Local mode rejects shell launch" (discard <| launchShell "exit 99" "secret")
+  expectFailure "Local mode rejects Print before looking up a window" (printText "no-window")
+  check "Local mode rejects network volumes" (!fileAllowed true false true 1)
+  check "file policy rejects non-regular inputs" (!fileAllowed false true false 0)
+  check "file policy accepts exact file limit" (fileAllowed true true true maxFileBytes)
+  check "file policy rejects one byte over limit" (!fileAllowed false true true (maxFileBytes+1))
+  -- Headless Tcl has no clipboard; this stub verifies the real wrapper never
+  -- reaches an external command in Local mode. No system clipboard is used.
+  script "set ::clipboardCalls 0; proc clipboard {args} {incr ::clipboardCalls}"
+  initializePolicy
+  expectFailure "Tcl clipboard route is blocked in Local mode" (cmd #["clipboard","append","secret"])
+  check "blocked Tcl clipboard did not reach external implementation" ((← tk #["set","::clipboardCalls"]) == "0")
+  check "Tcl budget counts UTF-8 bytes, including NUL" ((← tk #["::leanedit::byteLength","α😀\u0000"]) == "7")
+  check "dialog input limit rejects oversize values" (!(truth (← tk #["::leanedit::entryAllowed",String.ofList (List.replicate 65537 'x')])))
+
+  for name in ← words (← tkEval (include_str "resource_guard_tests.tcl")) do check name true
   expectFailure "Tcl errors cross FFI safely" (cmd #["not_an_editor_command"])
   check "nested delimiter forward" (delimiter "a(b(c)d)e" 1 == some 7)
   check "nested delimiter backward" (delimiter "a(b(c)d)e" 7 == some 1)
@@ -1181,12 +1389,29 @@ def selfTests : IO Unit := do
   check "indent multiline" (indentText "a\n b" 2 == "  a\n   b")
   check "unindent spaces and tabs" (indentText "    a\n\tb\n c" (-4) == "a\nb\nc")
   check "fill paragraph" (fillText "  first  second\n  third" == "  first second third")
+  check "zero indentation preserves tabs and blank lines" (indentText "\tx\n  y\n\n" 0 == "\tx\n  y\n\n")
+  check "indent and unindent restores mixed Unicode lines" (indentText (indentText "\tα\n  猫\n\n" 4) (-4) == "\tα\n  猫\n\n")
+  check "word navigation clamps out-of-range offsets"
+    (wordBoundary "one two" 100 true == 7 && wordBoundary "one two" 100 false == 4)
+  check "word navigation handles empty text" (wordBoundary "" 100 true == 0 && wordBoundary "" 100 false == 0)
+  check "word navigation includes punctuation and Unicode"
+    (wordBoundary "αβ, 猫犬!" 0 true == 4 && wordBoundary "αβ, 猫犬!" 7 false == 4)
+
   for raw in ["plain","line\n","a\r\nb","a\rb","\uFEFFα\r\nβ","a\r\nb\nc\rd",""] do
     let doc ← decodeDocument "" (some raw.toUTF8)
     check "unchanged file keeps its exact bytes" (encodeDocument doc doc.text == raw.toUTF8)
   let bom ← decodeDocument "" (some "\uFEFFa\r\nb".toUTF8)
   check "edited file retains BOM and CRLF" (encodeDocument bom "c\nd" == "\uFEFFc\r\nd".toUTF8)
   expectFailure "invalid UTF-8 rejected" (discard <| decodeDocument "" (some (ByteArray.mk #[255,254])))
+  expectFailure "invalid UTF-8 after BOM rejected" (discard <| decodeDocument "" (some (ByteArray.mk #[239,187,191,255])))
+  let normalized ← decodeDocument "" (some "a\r\nb".toUTF8)
+  let reloaded ← decodeDocument "" (some (encodeDocument normalized normalized.text))
+  check "unchanged reload preserves decoded text, bytes and settings"
+    (reloaded.text == normalized.text && reloaded.original == normalized.original &&
+     reloaded.bom == normalized.bom && reloaded.newline == normalized.newline)
+  let leadingMarker ← decodeDocument "" (some (encodeDocument {} "\uFEFFx"))
+  check "leading BOM illustrates why arbitrary text save/load needs preconditions" (leadingMarker.text == "x")
+
   let (handle,temp) ← IO.FS.createTempFile
   handle.flush
   let path := temp.toString
@@ -1221,8 +1446,29 @@ def selfTests : IO Unit := do
     let doc ← openDocument path
     discard <| saveDocument doc "mode kept" path
     check "file permissions survive save" ((← tk #["expr",← tk #["file","attributes",path,"-permissions"]]) == "416")
+    cmd #["set","::oversizeFile",path]
+    script "set fd [open $::oversizeFile r+]; chan truncate $fd 16777217; close $fd"
+    expectFailure "oversized sparse file is rejected before decoding" (discard <| openDocument path)
+    check "oversize read does not alter the file" ((← tk #["file","size",path]) == "16777217")
+    let link := path++"-large-link"
+    discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",path,link]}
+    try expectFailure "oversized file through symlink is rejected" (discard <| openDocument link)
+    finally IO.FS.removeFile link
+    script "set fd [open $::oversizeFile r+]; chan truncate $fd 8388609; close $fd"
+    expectFailure "decoded text over 8 MiB is rejected" (discard <| openDocument path)
+    IO.FS.writeFile path "small"
+    expectFailure "bounded reader rejects even when caller requests a smaller cap" (discard <| readFileNative path 4 true)
+    check "bounded reader accepts exact size" ((← readFileNative path 5 true) == some "small".toUTF8)
+    expectFailure "embedded NUL in filename is rejected" (discard <| readOptional (path++"\u0000suffix"))
+    expectFailure "directory is rejected as a document" (discard <| readOptional (temp.parent.getD ".").toString)
+    let fifo := path++"-fifo"
+    discard <| IO.Process.output {cmd:="/usr/bin/mkfifo",args:=#[fifo]}
+    try expectFailure "FIFO is rejected without waiting for a writer" (discard <| readOptional fifo)
+    finally IO.FS.removeFile fifo
+
   finally
     if ← temp.pathExists then IO.FS.removeFile temp
+  localMode.set false
   let large := String.ofList (List.replicate 200000 'x')
   let (_,task) ← launchShell "cat; printf error >&2" large
   let out ← IO.ofExcept task.get
@@ -1234,16 +1480,50 @@ def selfTests : IO Unit := do
   let (_,task) ← launchShell "printf failure >&2; exit 7" ""
   let out ← IO.ofExcept task.get
   check "shell captures failure status" (out.exitCode == 7 && out.stderr == "failure")
+  let (_,overflow) ← launchShell "yes x" ""
+  expectFailure "unbounded shell output is stopped at the stream limit" (discard <| IO.ofExcept overflow.get)
+  check "oversized shell task is reaped" (← IO.hasFinished overflow)
+  expectFailure "Local mode cannot be re-enabled after exporting" (setLocalMode true)
   IO.println s!"{← testsPassed.get} native Lean tests passed."
 
 def guiTests : IO Unit := do
   check "GUI starts on the macOS main thread" (← isMainThread)
   tkInit true
+  initializePolicy
   cmd #["wm","withdraw","."]
   let id ← newWindow
   -- Modal dialogs become failures in the automated GUI suite.
   script "rename tk_messageBox original_messageBox; proc tk_messageBox {args} {error $args}"
   script "set ::editorTestErrors {}; proc bgerror {message} {lappend ::editorTestErrors $message}"
+  install id {text:="private text"}
+  dispatch id "select_all" #[]
+  clipboard id "copy"
+  check "GUI Local copy uses private clipboard" ((← privateClipboard.get) == "private text")
+  expectFailure "GUI system clipboard is blocked in Local mode" (cmd #["clipboard","append","private text"])
+  install id {}
+  clipboard id "paste"
+  check "GUI private paste restores local content" ((← contents id) == "private text")
+  cmd #["set","::leanedit::textLimit","8"]
+  install id {text:="12345678"}
+  expectFailure "GUI widget proxy rejects growing past text budget" (textCmd id #["insert","end","x"])
+  check "GUI rejected insert preserves text" ((← contents id) == "12345678")
+  expectFailure "GUI sentinel newline cannot bypass the budget" (textCmd id #["replace","end-1c","end","x"])
+  check "GUI rejected sentinel replacement preserves text" ((← contents id) == "12345678")
+  textCmd id #["replace","1.0","end","ok"]
+  check "GUI shrinking replacement remains allowed" ((← contents id) == "ok")
+  expectFailure "GUI abbreviated insertion cannot bypass budget" (textCmd id #["ins","end","1234567"])
+  cmd #["set","::leanedit::textLimit",toString maxTextBytes]
+  let second ← newWindow
+  let third ← newWindow
+  let fourth ← newWindow
+  expectFailure "GUI document count is bounded before creation" (discard <| newWindow)
+  check "GUI rejected window leaves registry unchanged" ((← windows.get).size == maxWindows)
+  for extra in #[second,third,fourth] do closeWindow extra
+  splitPane id
+  expectFailure "GUI pane count is bounded before creation" (splitPane id)
+  closePane id
+  install id {}
+  setLocalMode false
   cmd #["update"]
   cmd #["focus","-force",(← getWindow id).pane]
   cmd #["update"]
@@ -1302,17 +1582,78 @@ def guiTests : IO Unit := do
     if (← getWindow id).job.isNone then break
     IO.sleep 10; cmd #["update"]
   check "GUI asynchronous shell filter" ((← contents id) == "INPUT" && (← getWindow id).job.isNone)
+  let other ← newWindow {path:="/example/[set injected 1] $name.txt",text:="second"}
+  cmd #["wm","geometry",id,"600x400+40+40"]
+  cmd #["wm","geometry",other,"600x400+240+160"]
+  cmd #["update"]
+  activateWindow other
+  cmd #["update"]
+  let pane := (← getWindow id).pane
+  cmd #["event","generate",pane,"<ButtonPress-1>","-x","15","-y","15"]
+  cmd #["event","generate",pane,"<ButtonRelease-1>","-x","15","-y","15"]
+  cmd #["update"]
+  check "GUI content click raises partially covered window"
+    ((← tk #["wm","stackorder",id,"isabove",other]) == "1" && (← tk #["focus"]) == pane)
+  splitPane id
+  let split := (← getWindow id).pane
+  activateWindow other
+  cmd #["event","generate",split,"<ButtonPress-1>","-x","15","-y","15"]
+  cmd #["event","generate",split,"<ButtonRelease-1>","-x","15","-y","15"]
+  cmd #["update"]
+  check "GUI split-pane click activates and selects that pane"
+    ((← active.get) == id && (← getWindow id).pane == split && (← tk #["focus"]) == split)
+  refreshWindowMenu id
+  check "GUI Window menu lists all documents" ((← tk #[id++".menu.documents","index","end"]) == "6")
+  check "GUI Window menu quotes filenames literally"
+    ((← tk #[id++".menu.documents","entrycget","6","-label"]) == "/example/[set injected 1] $name.txt")
+  cmd #["wm","iconify",other]
+  cmd #[id++".menu.documents","invoke","6"]
+  cmd #["update"]
+  check "GUI Window menu restores and focuses selected document"
+    ((← active.get) == other && (← tk #["wm","state",other]) == "normal" &&
+     (← tk #["focus"]) == (← getWindow other).pane)
+  change other fun w => {w with doc:={w.doc with path:="renamed.txt"}}
+  textCmd other #["insert","end","!"]
+  refreshWindowMenu id
+  check "GUI Window menu updates renamed and modified labels"
+    ((← tk #[id++".menu.documents","entrycget","6","-label"]) == "* renamed.txt")
+  closeWindow other
+  refreshWindowMenu id
+  check "GUI Window menu removes closed documents" ((← tk #[id++".menu.documents","index","end"]) == "5")
+  check "GUI activation and menu events raise no background errors" ((← tk #["set","::editorTestErrors"]) == "")
   closeWindow id
   IO.println s!"{← testsPassed.get} GUI tests passed."
 
+-- Opt-in measurements, separate from regression tests. Uses TMPDIR for files.
+def sizeBenchmark : IO Unit := do
+  tkInit false
+  IO.println "Headless file/codec benchmark; GUI responsiveness is not measured."
+  for mib in [1,4,8] do
+    let text := String.join (List.replicate (mib*1024) (String.ofList (List.replicate 1023 'x') ++ "\n"))
+    let (handle,temp) ← IO.FS.createTempFile
+    try
+      handle.putStr text
+      handle.flush
+      let start ← IO.monoMsNow
+      let doc ← openDocument temp.toString
+      let loaded ← IO.monoMsNow
+      let saved ← saveDocument doc doc.text temp.toString
+      let finished ← IO.monoMsNow
+      if saved.original != some text.toUTF8 then throw <| IO.userError "Benchmark byte mismatch"
+      IO.println s!"{mib} MiB: open/decode {loaded-start} ms; unchanged save {finished-loaded} ms; exact bytes verified"
+    finally
+      if ← temp.pathExists then IO.FS.removeFile temp
+
 def main (args : List String) : IO UInt32 := do
   if args.contains "--help" then
-    IO.println "EditorLean 1.0.4 — native Lean text editor\nUsage: EditorLean [UTF-8 files…]\n       EditorLean --self-test\n       EditorLean --gui-self-test"
+    IO.println "LeanEdit 1.2.1 — native Lean text editor\nUsage: LeanEdit [UTF-8 files…]\n       LeanEdit --self-test\n       LeanEdit --gui-self-test\n       LeanEdit --size-benchmark"
     return 0
-  if args.contains "--version" then IO.println "EditorLean 1.0.4 (Lean 4.35.0-rc3 → C → ARM64; Tcl/Tk 9.0.4)"; return 0
+  if args.contains "--version" then IO.println "LeanEdit 1.2.1 (Lean 4.35.0-rc3 → C → ARM64; Tcl/Tk 9.0.4)"; return 0
+  if args.contains "--size-benchmark" then sizeBenchmark; return 0
   if args.contains "--self-test" then selfTests; return 0
   if args.contains "--gui-self-test" then guiTests; return 0
   tkInit true
+  initializePolicy
   cmd #["wm","withdraw","."]
   let id ← newWindow
   script "proc ::tk::mac::Quit {} {editor __app quit_all}"

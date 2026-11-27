@@ -4,10 +4,14 @@ __pycache__/
 .env
 .env.*
 !.env.example
-/.editor-lean-build/
+leanedit_notes.txt
+/.leanedit-build/
 /dist/
 /tmp/
-/editor_lean/generated/
+/archive/
+/output/
+/vendor/tcltk-9.0.4/
+/leanedit/generated/
 *.log
 *.olean
 *.ilean
@@ -17,3 +21,6 @@ __pycache__/
 *.toc
 *.fdb_latexmk
 *.fls
+
+/answers.tex
+/answers.pdf

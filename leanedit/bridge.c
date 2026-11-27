@@ -1,8 +1,9 @@
-/* Thin Tcl/Tk + POSIX bridge. Editor behavior is in EditorLean.lean.
+/* Thin Tcl/Tk + POSIX bridge. Editor behavior is in LeanEdit.lean.
    Built against Lean 4.35.0-rc3's C ABI and Tcl/Tk 9.0.4. */
 #include <lean/lean.h>
 #include <tcl.h>
 #include <sys/stat.h>
+#include <sys/mount.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -15,6 +16,7 @@
 extern int Tk_Init(Tcl_Interp *);
 extern void Tk_MainLoop(void);
 extern lean_object *editor_event(lean_object *);
+extern uint8_t editor_file_allowed(uint8_t, uint8_t, uint8_t, size_t);
 static Tcl_Interp *interp;
 static int diagnostics;
 static int tracing_startup;
@@ -24,7 +26,7 @@ static FILE *diagnostic_stream;
 static void start_finder_diagnostics(const char *executable_directory) {
     if (diagnostics || isatty(STDIN_FILENO)) return;
     char path[PATH_MAX];
-    if (snprintf(path,sizeof(path),"%s/../../../EditorLean-Finder-startup.log",
+    if (snprintf(path,sizeof(path),"%s/../../../LeanEdit-Finder-startup.log",
                  executable_directory) >= sizeof(path)) return;
     int fd = open(path,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NOFOLLOW,0600);
     if (fd < 0) return;
@@ -34,7 +36,7 @@ static void start_finder_diagnostics(const char *executable_directory) {
 }
 static void trace_startup(const char *stage) {
     if (!diagnostics) return;
-    fprintf(diagnostic_stream, "[EditorLean pid=%d main-thread=%d] %s\n",
+    fprintf(diagnostic_stream, "[LeanEdit pid=%d main-thread=%d] %s\n",
             getpid(), pthread_main_np(), stage);
     fflush(diagnostic_stream);
 }
@@ -43,14 +45,14 @@ static void trace_startup(const char *stage) {
    generated main executes; this also covers Finder launches with no shell. */
 __attribute__((constructor)) static void editor_configure_main_thread(void) {
     setenv("LEAN_MAIN_USE_THREAD", "0", 1);
-    diagnostics = getenv("EDITORLEAN_DIAGNOSTICS") != NULL;
+    diagnostics = getenv("LEANEDIT_DIAGNOSTICS") != NULL;
     tracing_startup = diagnostics;
     if (diagnostics) {
         /* Keep a private copy: macOS Tk may replace the standard channels. */
         diagnostic_stream = fdopen(dup(STDERR_FILENO), "w");
         if (!diagnostic_stream) { diagnostics = 0; tracing_startup = 0; }
     }
-    trace_startup("native executable entered (diagnostic build 1.0.4)");
+    trace_startup("native executable entered (diagnostic build 1.2.1)");
 }
 lean_object *editor_is_main_thread(void) {
     return lean_io_result_mk_ok(lean_box(pthread_main_np() != 0));
@@ -85,7 +87,7 @@ static int event_callback(void *unused, Tcl_Interp *ip, Tcl_Size count, Tcl_Obj 
 }
 lean_object *editor_tk_init(uint8_t gui) {
     if (gui && !pthread_main_np())
-        return failure("EditorLean must initialize its macOS GUI on the main thread.");
+        return failure("LeanEdit must initialize its macOS GUI on the main thread.");
     char exe[PATH_MAX]; uint32_t size = sizeof(exe);
     if (_NSGetExecutablePath(exe,&size) != 0) return failure("Executable path is too long.");
     char resolved[PATH_MAX], library[PATH_MAX], startup[PATH_MAX] = "";
@@ -95,7 +97,7 @@ lean_object *editor_tk_init(uint8_t gui) {
             *slash = 0;
             if (gui) {
                 start_finder_diagnostics(resolved);
-                trace_startup("native GUI startup: EditorLean 1.0.4");
+                trace_startup("native GUI startup: LeanEdit 1.2.1");
             }
             snprintf(library,sizeof(library),"%s/../Resources/tcl9.0",resolved);
             if (access(library,R_OK)==0) setenv("TCL_LIBRARY",library,1);
@@ -137,7 +139,13 @@ lean_object *editor_startup_configured(void) {
     return lean_io_result_mk_ok(lean_box(ready));
 }
 lean_object *editor_tk_call(b_lean_obj_arg args) {
-    size_t count = lean_array_size(args);
+    size_t count = lean_array_size(args), total = 0;
+    if (count > 1024) return failure("Too many widget arguments.");
+    for (size_t i=0;i<count;++i) {
+        size_t n=lean_string_size(lean_array_get_core(args,i))-1;
+        if (n > 32*1024*1024-total) return failure("Widget arguments exceed the 32 MiB limit.");
+        total+=n;
+    }
     if (tracing_startup && count) {
         /* Only command names; never document text or command arguments. */
         trace_startup(lean_string_cstr(lean_array_get_core(args,0)));
@@ -177,17 +185,88 @@ lean_object *editor_tk_loop(void) {
     trace_startup("GUI event loop exited");
     return lean_io_result_mk_ok(lean_box(0));
 }
-lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes) {
-    const char *target = lean_string_cstr(path);
-    char temp[PATH_MAX];
-    if (snprintf(temp,sizeof(temp),"%s.editor-XXXXXX",target) >= sizeof(temp)) return failure("Filename too long.");
-    int fd = mkstemp(temp);
-    if (fd < 0) return failure(strerror(errno));
+
+static int valid_path(b_lean_obj_arg path) {
+    return strlen(lean_string_cstr(path)) == lean_string_size(path)-1;
+}
+static lean_object *file_policy_error(void) {
+    return failure("File rejected: use a regular file of at most 16 MiB on a local volume in Local mode.");
+}
+/* The admission decision is compiled from the proved Lean fileAllowed function.
+   Descriptor checks prevent a later path lookup from changing the inspected file. */
+lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_only) {
+    if (!valid_path(path)) return failure("A filename cannot contain NUL.");
+    if (limit > 16*1024*1024) limit=16*1024*1024;
+    int fd=open(lean_string_cstr(path),O_RDONLY|O_NONBLOCK|O_CLOEXEC);
+    if (fd<0) {
+        if (errno==ENOENT) return lean_io_result_mk_ok(lean_box(0));
+        return failure(strerror(errno));
+    }
+    struct stat st; struct statfs fs;
+    if (fstat(fd,&st)<0 || fstatfs(fd,&fs)<0) { int e=errno; close(fd); return failure(strerror(e)); }
+    uint8_t local=(fs.f_flags & MNT_LOCAL)!=0;
+    if (st.st_size<0 || (uint64_t)st.st_size>SIZE_MAX ||
+        !editor_file_allowed(local_only,local,S_ISREG(st.st_mode),(size_t)st.st_size) ||
+        (uint64_t)st.st_size>limit) { close(fd); return file_policy_error(); }
+    /* At most limit+1 bytes, even if a concurrent writer grows the file. */
+    size_t capacity=(size_t)st.st_size+1, used=0;
+    unsigned char *buffer=malloc(capacity);
+    if (!buffer) { close(fd); return failure("Insufficient memory for the file buffer."); }
+    for (;;) {
+        if (used==capacity) {
+            if (used>limit) { free(buffer); close(fd); return file_policy_error(); }
+            size_t next=capacity > (limit+1)/2 ? limit+1 : capacity*2;
+            unsigned char *grown=realloc(buffer,next);
+            if (!grown) { free(buffer); close(fd); return failure("Insufficient memory for the file buffer."); }
+            buffer=grown; capacity=next;
+        }
+        ssize_t n=read(fd,buffer+used,capacity-used);
+        if (n<0 && errno==EINTR) continue;
+        if (n<0) { int e=errno; free(buffer); close(fd); return failure(strerror(e)); }
+        if (!n) break;
+        used+=(size_t)n;
+        if (used>limit || !editor_file_allowed(local_only,local,1,used)) {
+            free(buffer); close(fd); return file_policy_error();
+        }
+    }
+    close(fd);
+    lean_object *bytes=lean_alloc_sarray(1,used,used);
+    if (used) memcpy(lean_sarray_cptr(bytes),buffer,used);
+    free(buffer);
+    lean_object *some=lean_alloc_ctor(1,1,0); lean_ctor_set(some,0,bytes);
+    return lean_io_result_mk_ok(some);
+}
+
+lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint8_t local_only) {
+    if (!valid_path(path)) return failure("A filename cannot contain NUL.");
+    const char *target=lean_string_cstr(path);
+    char parent[PATH_MAX], name[NAME_MAX+1], temp[80];
+    const char *slash=strrchr(target,'/');
+    size_t parent_len=slash ? (size_t)(slash-target) : 1;
+    const char *leaf=slash ? slash+1 : target;
+    if (!*leaf || strlen(leaf)>NAME_MAX || parent_len>=sizeof(parent)) return failure("Filename too long or empty.");
+    strcpy(name,leaf);
+    if (!slash) strcpy(parent,".");
+    else if (!parent_len) strcpy(parent,"/");
+    else { memcpy(parent,target,parent_len); parent[parent_len]=0; }
+    int dir=open(parent,O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+    if (dir<0) return failure(strerror(errno));
+    struct statfs fs;
+    if (fstatfs(dir,&fs)<0) { int e=errno; close(dir); return failure(strerror(e)); }
+    size_t size=lean_sarray_size(bytes);
+    if (!editor_file_allowed(local_only,(fs.f_flags&MNT_LOCAL)!=0,1,size)) { close(dir); return file_policy_error(); }
+    int fd=-1;
+    for (unsigned i=0;i<32;++i) {
+        snprintf(temp,sizeof(temp),".leanedit-%08x-%08x",arc4random(),arc4random());
+        fd=openat(dir,temp,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
+        if (fd>=0 || errno!=EEXIST) break;
+    }
+    if (fd<0) { int e=errno; close(dir); return failure(strerror(e)); }
     struct stat st;
-    if (stat(target,&st)==0 && fchmod(fd,st.st_mode & 0777)<0) goto fail;
-    size_t size = lean_sarray_size(bytes), done=0;
+    if (fstatat(dir,name,&st,AT_SYMLINK_NOFOLLOW)==0 && S_ISREG(st.st_mode) && fchmod(fd,st.st_mode&0777)<0) goto fail;
+    size_t done=0;
     while (done<size) {
-        ssize_t n = write(fd,lean_sarray_cptr(bytes)+done,size-done);
+        ssize_t n=write(fd,lean_sarray_cptr(bytes)+done,size-done);
         if (n<0 && errno==EINTR) continue;
         if (n<=0) goto fail;
         done+=(size_t)n;
@@ -195,11 +274,12 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes) {
     if (fsync(fd)<0) goto fail;
     if (close(fd)<0) { fd=-1; goto fail; }
     fd=-1;
-    if (rename(temp,target)<0) goto fail;
+    if (renameat(dir,temp,dir,name)<0) goto fail;
+    close(dir);
     return lean_io_result_mk_ok(lean_box(0));
 fail:;
     int error=errno;
     if (fd>=0) close(fd);
-    unlink(temp);
+    unlinkat(dir,temp,0); close(dir);
     return failure(strerror(error));
 }

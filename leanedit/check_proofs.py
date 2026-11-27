@@ -8,9 +8,9 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / 'editor_lean'
-BUILD = ROOT / '.editor-lean-build/proofs'
-LEAN = Path(os.environ.get('EDITORLEAN_LEAN', str(Path.home() / '.elan/toolchains/leanprover--lean4---v4.35.0-rc3/bin/lean')))
+SOURCE = ROOT / 'leanedit'
+BUILD = ROOT / '.leanedit-build/proofs'
+LEAN = Path(os.environ.get('LEANEDIT_LEAN', str(Path.home() / '.elan/toolchains/leanprover--lean4---v4.35.0-rc3/bin/lean')))
 
 
 def main():
@@ -22,11 +22,12 @@ def main():
             raise SystemExit(result.stdout + result.stderr)
         return result.stdout + result.stderr
     version = run('--version').strip()
-    run('-R', SOURCE, '-o', BUILD / 'EditorLean.olean', SOURCE / 'EditorLean.lean')
-    audit = run('-DwarningAsError=true', '-R', SOURCE, '-o', BUILD / 'EditorLeanProofs.olean', SOURCE / 'EditorLeanProofs.lean')
-    proof_text = (SOURCE / 'EditorLeanProofs.lean').read_text()
+    run('-R', SOURCE, '-o', BUILD / 'LeanEdit.olean', SOURCE / 'LeanEdit.lean')
+    audit = run('-DwarningAsError=true', '-R', SOURCE, '-o', BUILD / 'LeanEditProofs.olean', SOURCE / 'LeanEditProofs.lean')
+    proof_text = (SOURCE / 'LeanEditProofs.lean').read_text()
     names = re.findall(r'^theorem (\w+)', proof_text, re.M)
-    entries = re.findall(r"'EditorLeanProofs\.(\w+)' depends on axioms: \[([^\]]*)\]", audit)
+    entries = re.findall(r"'LeanEditProofs\.(\w+)' depends on axioms: \[([^\]]*)\]", audit)
+    entries += [(name, '') for name in re.findall(r"'LeanEditProofs\.(\w+)' does not depend on any axioms", audit)]
     assert {name for name, _ in entries} == set(names), 'Missing theorem audit output'
     permitted = {'propext', 'Classical.choice', 'Quot.sound'}
     for name, axioms in entries:
@@ -34,7 +35,7 @@ def main():
         assert found <= permitted, (name, found - permitted)
     evidence = {'toolchain': version, 'theorem_count': len(names), 'theorems': names,
                 'axioms': sorted(permitted), 'sha256': {name: hashlib.sha256((SOURCE/name).read_bytes()).hexdigest()
-                    for name in ['EditorLean.lean','EditorLeanProofs.lean']}}
+                    for name in ['LeanEdit.lean','LeanEditProofs.lean','resource_guard.tcl','resource_guard_tests.tcl','bridge.c']}}
     (SOURCE / 'verification.log').write_text(version + '\n' + audit + f'\nPASS: {len(names)} universal theorems checked.\n')
     (SOURCE / 'verification.json').write_text(json.dumps(evidence, indent=2) + '\n')
     print(f'PASS: {len(names)} universal theorems; fresh application import; standard-axiom audit passed.')
