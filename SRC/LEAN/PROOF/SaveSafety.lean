@@ -51,7 +51,7 @@ theorem explicit_overwrite_allowed : LeanEditSpec.explicit_overwrite_allowed := 
 theorem rejected_save_is_error : LeanEditSpec.rejected_save_is_error := by
   unfold LeanEditSpec.rejected_save_is_error
   intro doc text path existing overwrite h
-  simp [checkedSave, h]
-  rfl
+  change (if saveConflict doc path existing overwrite then _ else _) = _
+  simp [h]
 
 end LeanEditProofs

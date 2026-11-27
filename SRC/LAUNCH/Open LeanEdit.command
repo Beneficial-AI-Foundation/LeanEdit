@@ -10,7 +10,7 @@ if [[ ! -d "$editor_launch_app" ]]; then
 fi
 if /usr/bin/open -n "$editor_launch_app"; then
     print -r -- "Requested a new LeanEdit instance through LaunchServices."
-    print -r -- "Startup log: $editor_launch_dir/LeanEdit-Finder-startup.log"
+    print -r -- "No automatic startup log is written."
 else
     print -r -- "LaunchServices could not launch LeanEdit."
     read -r '?Press Return to close.'

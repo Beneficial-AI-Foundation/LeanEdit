@@ -17,42 +17,16 @@ extern int Tk_Init(Tcl_Interp *);
 extern void Tk_MainLoop(void);
 extern lean_object *editor_event(lean_object *);
 extern uint8_t editor_file_allowed(uint8_t, uint8_t, uint8_t, size_t);
+extern uint8_t editor_write_allowed(uint8_t, uint8_t, uint8_t);
+extern lean_object *editor_private_clipboard(lean_object *, lean_object *);
+extern uint8_t editor_preferences_path_allowed(lean_object *, lean_object *);
+extern uint8_t editor_preferences_payload_allowed(lean_object *);
 static Tcl_Interp *interp;
-static int diagnostics;
-static int tracing_startup;
-static FILE *diagnostic_stream;
-/* Log Finder launches beside the app when that directory is writable. This
-   needs no Terminal and survives Tk replacing stdout/stderr with /dev/null. */
-static void start_finder_diagnostics(const char *executable_directory) {
-    if (diagnostics || isatty(STDIN_FILENO)) return;
-    char path[PATH_MAX];
-    if (snprintf(path,sizeof(path),"%s/../../../LeanEdit-Finder-startup.log",
-                 executable_directory) >= sizeof(path)) return;
-    int fd = open(path,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NOFOLLOW,0600);
-    if (fd < 0) return;
-    diagnostic_stream = fdopen(fd,"w");
-    if (!diagnostic_stream) { close(fd); return; }
-    diagnostics = tracing_startup = 1;
-}
-static void trace_startup(const char *stage) {
-    if (!diagnostics) return;
-    fprintf(diagnostic_stream, "[LeanEdit pid=%d main-thread=%d] %s\n",
-            getpid(), pthread_main_np(), stage);
-    fflush(diagnostic_stream);
-}
-/* Lean 4.35 normally moves main onto a large-stack worker. AppKit/Tk must
-   instead run on the OS main thread. Set Lean's supported switch before its
-   generated main executes; this also covers Finder launches with no shell. */
+/* Never create automatic diagnostic files or log document/error contents. */
+static void trace_startup(const char *stage) { (void)stage; }
+/* AppKit/Tk must execute on the OS main thread. */
 __attribute__((constructor)) static void editor_configure_main_thread(void) {
     setenv("LEAN_MAIN_USE_THREAD", "0", 1);
-    diagnostics = getenv("LEANEDIT_DIAGNOSTICS") != NULL;
-    tracing_startup = diagnostics;
-    if (diagnostics) {
-        /* Keep a private copy: macOS Tk may replace the standard channels. */
-        diagnostic_stream = fdopen(dup(STDERR_FILENO), "w");
-        if (!diagnostic_stream) { diagnostics = 0; tracing_startup = 0; }
-    }
-    trace_startup("native executable entered (diagnostic build 1.2.2)");
 }
 lean_object *editor_is_main_thread(void) {
     return lean_io_result_mk_ok(lean_box(pthread_main_np() != 0));
@@ -66,7 +40,6 @@ static lean_object *failure(const char *message) {
 static lean_object *result(int code) {
     Tcl_Size n; const char *s = Tcl_GetStringFromObj(Tcl_GetObjResult(interp), &n);
     lean_object *value = lean_mk_string_from_bytes(s, (size_t)n);
-    if (code != TCL_OK && tracing_startup) trace_startup(s);
     return code == TCL_OK ? lean_io_result_mk_ok(value) : lean_io_result_mk_error(lean_mk_io_user_error(value));
 }
 static int event_callback(void *unused, Tcl_Interp *ip, Tcl_Size count, Tcl_Obj *const words[]) {
@@ -79,9 +52,29 @@ static int event_callback(void *unused, Tcl_Interp *ip, Tcl_Size count, Tcl_Obj 
     lean_object *answer = editor_event(args);
     int code = lean_io_result_is_ok(answer) ? TCL_OK : TCL_ERROR;
     if (code != TCL_OK) {
-        lean_io_result_show_error(answer);
-        Tcl_SetObjResult(ip, Tcl_NewStringObj("Editor action failed; see diagnostic output.", -1));
+        Tcl_SetObjResult(ip, Tcl_NewStringObj("Editor action failed.", -1));
     } else Tcl_ResetResult(ip);
+    lean_dec(answer);
+    return code;
+}
+/* This command communicates only with Lean's in-process clipboard reference. */
+static int private_clipboard_callback(void *unused, Tcl_Interp *ip, Tcl_Size count, Tcl_Obj *const args[]) {
+    (void)unused;
+    if (count!=3) { Tcl_WrongNumArgs(ip,1,args,"operation value"); return TCL_ERROR; }
+    Tcl_Size n, m;
+    const char *op=Tcl_GetStringFromObj(args[1],&n);
+    const char *value=Tcl_GetStringFromObj(args[2],&m);
+    if (n>16 || m>8*1024*1024) {
+        Tcl_SetObjResult(ip,Tcl_NewStringObj("Private clipboard input exceeds the limit.",-1));
+        return TCL_ERROR;
+    }
+    lean_object *answer=editor_private_clipboard(lean_mk_string_from_bytes(op,(size_t)n),
+                                               lean_mk_string_from_bytes(value,(size_t)m));
+    int code=lean_io_result_is_ok(answer) ? TCL_OK : TCL_ERROR;
+    if (code==TCL_OK) {
+        lean_object *text=lean_io_result_get_value(answer);
+        Tcl_SetObjResult(ip,Tcl_NewStringObj(lean_string_cstr(text),(Tcl_Size)lean_string_size(text)-1));
+    } else Tcl_SetObjResult(ip,Tcl_NewStringObj("Private clipboard operation failed or exceeded its limit.",-1));
     lean_dec(answer);
     return code;
 }
@@ -96,8 +89,7 @@ lean_object *editor_tk_init(uint8_t gui) {
         if (slash) {
             *slash = 0;
             if (gui) {
-                start_finder_diagnostics(resolved);
-                trace_startup("native GUI startup: LeanEdit 1.2.2");
+                trace_startup("native GUI startup: LeanEdit 1.3.0");
             }
             snprintf(library,sizeof(library),"%s/../Resources/tcl9.0",resolved);
             if (access(library,R_OK)==0) setenv("TCL_LIBRARY",library,1);
@@ -109,6 +101,7 @@ lean_object *editor_tk_init(uint8_t gui) {
     trace_startup("initializing Tcl");
     Tcl_FindExecutable(exe);
     interp = Tcl_CreateInterp();
+    Tcl_CreateObjCommand2(interp,"leanedit_private_clipboard",private_clipboard_callback,NULL,NULL);
     /* Finder supplies /dev/null as stdin. Without a startup script Tk treats
        this as an interactive Wish session and creates a second interpreter
        and console. Our native Lean main owns startup instead. */
@@ -146,10 +139,6 @@ lean_object *editor_tk_call(b_lean_obj_arg args) {
         if (n > 32*1024*1024-total) return failure("Widget arguments exceed the 32 MiB limit.");
         total+=n;
     }
-    if (tracing_startup && count) {
-        /* Only command names; never document text or command arguments. */
-        trace_startup(lean_string_cstr(lean_array_get_core(args,0)));
-    }
     Tcl_Obj **words = calloc(count ? count : 1,sizeof(*words));
     if (!words) return failure("Out of memory.");
     for (size_t i=0;i<count;++i) {
@@ -180,7 +169,6 @@ lean_object *editor_tk_words(b_lean_obj_arg value) {
 }
 lean_object *editor_tk_loop(void) {
     trace_startup("window construction finished; entering GUI event loop");
-    tracing_startup = 0;
     Tk_MainLoop();
     trace_startup("GUI event loop exited");
     return lean_io_result_mk_ok(lean_box(0));
@@ -237,8 +225,22 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
     return lean_io_result_mk_ok(some);
 }
 
-lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint8_t local_only) {
+lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint8_t local_only,
+                                 uint8_t kind, uint8_t user_save, uint8_t preferences_on) {
+    if (!editor_write_allowed(kind,user_save,preferences_on))
+        return failure("File write was not authorized by Save or enabled preferences.");
     if (!valid_path(path)) return failure("A filename cannot contain NUL.");
+    if (kind==1) {
+        const char *home=getenv("HOME");
+        if (!home) return failure("Cannot locate the preferences folder.");
+        lean_inc(path);
+        if (!editor_preferences_path_allowed((lean_object *)path,lean_mk_string(home)))
+            return failure("Preferences may only be written to the LeanEdit preferences file.");
+        if (lean_sarray_size(bytes)>4096) return failure("Preferences exceed the 4 KiB limit.");
+        lean_inc(bytes);
+        if (!editor_preferences_payload_allowed((lean_object *)bytes))
+            return failure("Preferences payload is not a canonical settings record.");
+    }
     const char *target=lean_string_cstr(path);
     char parent[PATH_MAX], name[NAME_MAX+1], temp[80];
     const char *slash=strrchr(target,'/');

@@ -1,12 +1,12 @@
 import PROOF.FileIntegrity
 import PROOF.SaveSafety
 import PROOF.Privacy
+import PROOF.FilePrivacy
 import PROOF.Resources
 import PROOF.Encoding
 import PROOF.Editing
 import PROOF.Navigation
 
--- Every public specification must have a proof of exactly its stated proposition.
 #check (LeanEditProofs.loaded_unchanged_bytes : LeanEditSpec.loaded_unchanged_bytes)
 #print axioms LeanEditProofs.loaded_unchanged_bytes
 #check (LeanEditProofs.unchanged_reload : LeanEditSpec.unchanged_reload)
@@ -27,6 +27,20 @@ import PROOF.Navigation
 #print axioms LeanEditProofs.invalid_utf8_rejected
 #check (LeanEditProofs.absent_document_is_empty : LeanEditSpec.absent_document_is_empty)
 #print axioms LeanEditProofs.absent_document_is_empty
+#check (LeanEditProofs.prepared_save_reloads : LeanEditSpec.prepared_save_reloads)
+#print axioms LeanEditProofs.prepared_save_reloads
+#check (LeanEditProofs.prepared_save_preserves_text : LeanEditSpec.prepared_save_preserves_text)
+#print axioms LeanEditProofs.prepared_save_preserves_text
+#check (LeanEditProofs.prepared_save_remembers_bytes : LeanEditSpec.prepared_save_remembers_bytes)
+#print axioms LeanEditProofs.prepared_save_remembers_bytes
+#check (LeanEditProofs.decoded_document_path : LeanEditSpec.decoded_document_path)
+#print axioms LeanEditProofs.decoded_document_path
+#check (LeanEditProofs.lossless_writer_result : LeanEditSpec.lossless_writer_result)
+#print axioms LeanEditProofs.lossless_writer_result
+#check (LeanEditProofs.successful_save_certificate : LeanEditSpec.successful_save_certificate)
+#print axioms LeanEditProofs.successful_save_certificate
+#check (LeanEditProofs.saved_file_unchanged_reload : LeanEditSpec.saved_file_unchanged_reload)
+#print axioms LeanEditProofs.saved_file_unchanged_reload
 #check (LeanEditProofs.saveDocument_decomposition : LeanEditSpec.saveDocument_decomposition)
 #print axioms LeanEditProofs.saveDocument_decomposition
 #check (LeanEditProofs.rejected_save_is_error : LeanEditSpec.rejected_save_is_error)
@@ -55,6 +69,42 @@ import PROOF.Navigation
 #print axioms LeanEditProofs.local_export_rejected
 #check (LeanEditProofs.unrestricted_export : LeanEditSpec.unrestricted_export)
 #print axioms LeanEditProofs.unrestricted_export
+#check (LeanEditProofs.local_clipboard_route : LeanEditSpec.local_clipboard_route)
+#print axioms LeanEditProofs.local_clipboard_route
+#check (LeanEditProofs.local_clipboard_read : LeanEditSpec.local_clipboard_read)
+#print axioms LeanEditProofs.local_clipboard_read
+#check (LeanEditProofs.local_clipboard_write : LeanEditSpec.local_clipboard_write)
+#print axioms LeanEditProofs.local_clipboard_write
+#check (LeanEditProofs.local_copy_private : LeanEditSpec.local_copy_private)
+#print axioms LeanEditProofs.local_copy_private
+#check (LeanEditProofs.local_cut_private : LeanEditSpec.local_cut_private)
+#print axioms LeanEditProofs.local_cut_private
+#check (LeanEditProofs.tcl_private_clipboard_read : LeanEditSpec.tcl_private_clipboard_read)
+#print axioms LeanEditProofs.tcl_private_clipboard_read
+#check (LeanEditProofs.tcl_private_clipboard_clear : LeanEditSpec.tcl_private_clipboard_clear)
+#print axioms LeanEditProofs.tcl_private_clipboard_clear
+#check (LeanEditProofs.write_permission_classification : LeanEditSpec.write_permission_classification)
+#print axioms LeanEditProofs.write_permission_classification
+#check (LeanEditProofs.other_file_writes_rejected : LeanEditSpec.other_file_writes_rejected)
+#print axioms LeanEditProofs.other_file_writes_rejected
+#check (LeanEditProofs.unrequested_document_write_rejected : LeanEditSpec.unrequested_document_write_rejected)
+#print axioms LeanEditProofs.unrequested_document_write_rejected
+#check (LeanEditProofs.disabled_preferences_write_rejected : LeanEditSpec.disabled_preferences_write_rejected)
+#print axioms LeanEditProofs.disabled_preferences_write_rejected
+#check (LeanEditProofs.native_write_policy_connection : LeanEditSpec.native_write_policy_connection)
+#print axioms LeanEditProofs.native_write_policy_connection
+#check (LeanEditProofs.native_unknown_write_rejected : LeanEditSpec.native_unknown_write_rejected)
+#print axioms LeanEditProofs.native_unknown_write_rejected
+#check (LeanEditProofs.preferences_default_on : LeanEditSpec.preferences_default_on)
+#print axioms LeanEditProofs.preferences_default_on
+#check (LeanEditProofs.preferences_off_no_effect : LeanEditSpec.preferences_off_no_effect)
+#print axioms LeanEditProofs.preferences_off_no_effect
+#check (LeanEditProofs.actual_preferences_off_no_write : LeanEditSpec.actual_preferences_off_no_write)
+#print axioms LeanEditProofs.actual_preferences_off_no_write
+#check (LeanEditProofs.preferences_payload_only : LeanEditSpec.preferences_payload_only)
+#print axioms LeanEditProofs.preferences_payload_only
+#check (LeanEditProofs.preferences_font_bounded : LeanEditSpec.preferences_font_bounded)
+#print axioms LeanEditProofs.preferences_font_bounded
 #check (LeanEditProofs.budget_rejects_without_effects : LeanEditSpec.budget_rejects_without_effects)
 #print axioms LeanEditProofs.budget_rejects_without_effects
 #check (LeanEditProofs.oversized_file_rejected : LeanEditSpec.oversized_file_rejected)
@@ -109,3 +159,8 @@ import PROOF.Navigation
 #print axioms LeanEditProofs.slice_no_growth
 #check (LeanEditProofs.slice_reversed_empty : LeanEditSpec.slice_reversed_empty)
 #print axioms LeanEditProofs.slice_reversed_empty
+
+#check (LeanEditProofs.preferences_path_fixed : LeanEditSpec.preferences_path_fixed)
+#print axioms LeanEditProofs.preferences_path_fixed
+#check (LeanEditProofs.preferences_payload_valid : LeanEditSpec.preferences_payload_valid)
+#print axioms LeanEditProofs.preferences_payload_valid

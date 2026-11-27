@@ -1,3 +1,23 @@
+LeanEdit 1.3.0 — stronger save and privacy guarantees (27 NOVEMBER 2026)
+
+Open dist/LeanEdit-1.3.0/LeanEdit.app. The manual has full scope and assumptions.
+152 native assertions, 9 build-guard tests and 78 specification/proof checks pass.
+Successful Save now rejects lossy encoding before writing. If the saved bytes
+remain unchanged and OS reads succeed faithfully, reopening restores the complete
+saved Document and exactly the text supplied to Save (not cursor/undo state).
+Local clipboard and Tk selection routes use private app memory.
+Preferences > Save preference file: ON/OFF defaults ON; only this switch, wrap,
+status visibility and font size are saved. OFF is remembered once using the old
+ON authorization, then subsequent writes stop until re-enabled.
+File: ~/Library/Preferences/local.productivity.LeanEdit.preferences
+The native preference writer checks this exact path and canonical settings bytes.
+There are no automatic startup logs or document backups. The diagnostic launcher
+shows messages only in Terminal. Atomic saves use temporary files beside the target.
+These are component proofs; C/Tcl/macOS behavior, paging, crash reports, other
+programs and cloud sync are not verified. Desktop GUI validation is outstanding.
+
+HISTORICAL RELEASE NOTES (behaviors below may be superseded by 1.3.0)
+
 LeanEdit 1.2.2 — the NEdit-style editor rewritten in Lean
 ======================================================
 

@@ -2,7 +2,7 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **1.2.2**.
+native desktop widgets. The current version is **1.3.0**.
 
 Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
 Read the [user guide and verification report](LeanEdit.pdf), especially
@@ -12,8 +12,9 @@ Sections 3.2–3.6 for what is proved and what remains open.
 
 - Multiple document windows, a live Window menu, split panes and explicit activation on editor clicks.
 - Search and replacement, rectangular selections, indentation, paragraph filling, macros and undo.
-- UTF-8 files with BOM/newline handling, save-conflict checks and atomic replacement.
+- UTF-8 files with BOM/newline handling, save-conflict checks and atomic replacement. Saving rejects output that would change the text when reopened.
 - Local mode, enabled at startup under Preferences: blocks Shell and Print, uses a private clipboard and rejects remote-volume file access.
+- Preferences: **Save preference file: ON/OFF**, default ON. Only wrapping, status visibility, font size and the switch are persisted. No automatic document backups or startup logs.
 - Admission limits: 16 MiB files, 8 MiB editable UTF-8 text, four windows, two panes per window, bounded undo, macros and shell output.
 
 Local mode is an application policy. Other programs and cloud-sync services
@@ -30,7 +31,7 @@ Generated files, external runtime dependencies and preserved history are separat
 | Path | Contents and allowed dependencies |
 | --- | --- |
 | `SRC/LEAN/CODE/` | Implementation; imports neither SPEC nor PROOF |
-| `SRC/LEAN/SPEC/` | 51 named propositions and specification helpers; imports CODE |
+| `SRC/LEAN/SPEC/` | 78 named propositions and specification helpers; imports CODE |
 | `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
 | `SRC/TCL/` | Widget/clipboard policy and its tests |
@@ -96,7 +97,7 @@ python3 rebuild.py --stage-only
 The new release path is recorded in `.leanedit-build/last-staged-release.txt`.
 The normal output is `dist/LeanEdit.app`, with `Open LeanEdit.command`,
 `Diagnose LeanEdit.command` and `LeanEdit-AppleSilicon.zip` beside it.
-The prepared 1.2.2 workspace release is in `dist/LeanEdit-1.2.2/`; older apps
+The prepared 1.3.0 workspace release is in `dist/LeanEdit-1.3.0/`; older apps
 remain untouched when process inspection is unavailable.
 
 To override the runtime or toolchain for an app-only build:
@@ -109,13 +110,34 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 1.2.2 passes **108 native assertions**, **9 process-guard tests** and
-**51 specification/proof checks**, including all previously established results.
+Version 1.3.0 passes **152 native assertions**, **9 process-guard tests** and
+**78 specification/proof checks**, including all previously established results.
 The checker first compiles CODE alone, then SPEC with no proof artifacts, then
 checks that every named specification has its matching proof and permitted axioms.
 The proofs cover selected editor operations, not the complete native executable.
-They include unchanged-file codec round trips, save-conflict rejection, UTF-8,
-indentation round trips, navigation bounds, Local-mode gates and bounded buffers.
+They include a postcondition of the actual save operation: whenever it succeeds,
+reopening the same path with the saved bytes restores the entire saved `Document`
+and exactly the supplied text. Filesystem reads/writes must honor their contracts;
+cursor position, undo and other window state are not part of that document.
+Saves that would lose a literal leading BOM or normalize carriage returns fail
+before writing. The earlier byte-preservation and conflict proofs still hold.
+
+Local-mode copy/cut/paste uses one in-memory buffer shared by the process's windows,
+including Tcl clipboard and selection routes. Lean proofs establish those Lean
+routes and the file-write authorization gates; the C/Tcl wiring is tested, not
+formally verified. This is not a whole-program trace proof or a promise about OS
+swap, crash reports, native dialogs, cloud sync or other programs.
+
+Preferences live at
+`~/Library/Preferences/local.productivity.LeanEdit.preferences`.
+Turning persistence OFF writes OFF once while the previous setting is ON, then
+suppresses subsequent preference writes, including after restart. Enabling it
+explicitly permits writing again. A failed transition shows an error; the current
+session still switches OFF, but that choice may not survive restart. The native
+preferences gate requires the fixed filename and a canonical settings record.
+Normal Local-mode GUI file writes are restricted to explicit document saves
+(including their temporary staging files) and authorized preferences. Shell and
+Print remain blocked. Opt-in test/benchmark modes use synthetic temporary files.
 
 ```sh
 python3 SRC/BUILD/check_proofs.py

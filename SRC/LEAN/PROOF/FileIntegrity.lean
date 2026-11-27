@@ -60,4 +60,133 @@ theorem unchanged_reload_io : LeanEditSpec.unchanged_reload_io := by
   intro path raw doc h
   exact successful_decode_io _ _ _ (unchanged_reload path raw doc h)
 
+
+private theorem prepare_correct (doc : Document) (text path : String) (bytes : ByteArray)
+    (saved : Document) (h : prepareSave doc text path = .ok (bytes, saved)) :
+    decodeDocumentData path (some bytes) = .ok saved ∧ saved.text = text := by
+  dsimp only [prepareSave] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+      exact ⟨by assumption, by assumption⟩
+    · cases h
+
+private theorem completes_bind {α β : Type} (action : IO α) (next : α → IO β) (value : β)
+    (h : LeanEditSpec.IOCompletes (action >>= next) value) :
+    ∃ intermediate, LeanEditSpec.IOCompletes action intermediate ∧
+      LeanEditSpec.IOCompletes (next intermediate) value := by
+  obtain ⟨before, after, h⟩ := h
+  change EST.bind action next before = .ok value after at h
+  unfold EST.bind at h
+  cases step : action before with
+  | error error world => simp [step] at h
+  | ok intermediate world =>
+    exact ⟨intermediate, ⟨before, world, step⟩, ⟨world, after, by simpa [step] using h⟩⟩
+
+private theorem completes_pure {α : Type} (a b : α)
+    (h : LeanEditSpec.IOCompletes (pure a) b) : a = b := by
+  obtain ⟨before, after, h⟩ := h
+  change EST.Out.ok a before = EST.Out.ok b after at h
+  cases h
+  rfl
+
+private theorem completes_throw {α : Type} (error : IO.Error) (value : α) :
+    ¬ LeanEditSpec.IOCompletes (throw error) value := by
+  rintro ⟨before, after, h⟩
+  change EST.Out.error error before = EST.Out.ok value after at h
+  cases h
+
+private theorem completes_budget {α : Type} (used limit : Nat) (body : IO α) (value : α)
+    (h : LeanEditSpec.IOCompletes (withBudget used limit body) value) : used ≤ limit := by
+  unfold withBudget at h
+  split at h
+  · simpa [admitted] using (by assumption : admitted used limit = true)
+  · exact False.elim (completes_throw _ _ h)
+
+theorem prepared_save_reloads : LeanEditSpec.prepared_save_reloads := by
+  unfold LeanEditSpec.prepared_save_reloads
+  intro doc text path bytes saved h
+  exact (prepare_correct doc text path bytes saved h).1
+
+theorem prepared_save_preserves_text : LeanEditSpec.prepared_save_preserves_text := by
+  unfold LeanEditSpec.prepared_save_preserves_text
+  intro doc text path bytes saved h
+  exact (prepare_correct doc text path bytes saved h).2
+
+theorem prepared_save_remembers_bytes : LeanEditSpec.prepared_save_remembers_bytes := by
+  unfold LeanEditSpec.prepared_save_remembers_bytes
+  intro doc text path bytes saved h
+  exact decode_records_original path bytes saved (prepared_save_reloads doc text path bytes saved h)
+
+theorem decoded_document_path : LeanEditSpec.decoded_document_path := by
+  unfold LeanEditSpec.decoded_document_path
+  intro path bytes doc h
+  simp only [decodeDocumentData] at h
+  split at h
+  · change Except.ok _ = Except.ok doc at h
+    cases h
+    rfl
+  · cases h
+
+theorem lossless_writer_result : LeanEditSpec.lossless_writer_result := by
+  unfold LeanEditSpec.lossless_writer_result
+  intro writer doc text path saved h
+  unfold saveLosslessWith at h
+  cases hp : prepareSave doc text path with
+  | error message =>
+    rw [hp] at h
+    exact False.elim (completes_throw _ _ h)
+  | ok pair =>
+    rw [hp] at h
+    obtain ⟨bytes, expected⟩ := pair
+    unfold commitPreparedSave at h
+    obtain ⟨u, _, result⟩ := completes_bind _ _ _ h
+    have equal := completes_pure expected saved result
+    subst saved
+    have decoded := prepared_save_reloads doc text path bytes expected hp
+    exact ⟨bytes, decode_records_original _ _ _ decoded, decoded,
+      prepared_save_preserves_text _ _ _ _ _ hp, decoded_document_path _ _ _ decoded⟩
+
+theorem successful_save_certificate : LeanEditSpec.successful_save_certificate := by
+  unfold LeanEditSpec.successful_save_certificate
+  intro doc text path overwrite saved h
+  unfold saveDocument at h
+  obtain ⟨resolved, _, h⟩ := completes_bind _ _ _ h
+  obtain ⟨existing, _, h⟩ := completes_bind _ _ _ h
+  by_cases conflict : (!overwrite && existing != (if resolved == doc.path then doc.original else none)) = true
+  · simp only [saveCheckedBody, conflict] at h
+    exact False.elim (completes_throw _ _ h)
+  · simp only [saveCheckedBody, conflict] at h
+    obtain ⟨result, budget, h⟩ := completes_bind _ _ _ h
+    have bound := completes_budget _ _ _ _ budget
+    obtain ⟨bytes, original, decoded, sameText, samePath⟩ := lossless_writer_result _ _ _ _ _ h
+    refine ⟨bytes, original, ?_, sameText, ?_⟩
+    · rw [samePath]
+      exact decoded
+    · rw [sameText]
+      exact bound
+
+
+theorem saved_file_unchanged_reload : LeanEditSpec.saved_file_unchanged_reload := by
+  unfold LeanEditSpec.saved_file_unchanged_reload
+  intro doc text path overwrite saved bytes before resolved read hs original hc hr
+  obtain ⟨written, hw, hd, _, bound⟩ := successful_save_certificate _ _ _ _ _ hs
+  have eq : written = bytes := Option.some.inj (hw.symm.trans original)
+  subst written
+  have decode := successful_decode_io saved.path (some bytes) saved hd
+  unfold openDocument
+  change EST.bind (canonical saved.path) _ before = .ok saved read
+  unfold EST.bind
+  rw [hc]
+  change EST.bind (readOptional saved.path) _ resolved = .ok saved read
+  unfold EST.bind
+  rw [hr]
+  change (decodeDocument saved.path (some bytes) >>= _) read = .ok saved read
+  rw [decode]
+  change withBudget saved.text.utf8ByteSize maxTextBytes (pure saved) read = .ok saved read
+  simp [withBudget, admitted, bound]
+  rfl
+
+
 end LeanEditProofs

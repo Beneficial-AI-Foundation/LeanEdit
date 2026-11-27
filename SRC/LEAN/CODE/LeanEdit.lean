@@ -10,7 +10,7 @@ import Init.Data.ByteArray.Lemmas
 @[extern "editor_tk_eval"] opaque tkEval (script : @& String) : IO String
 @[extern "editor_tk_words"] opaque words (value : @& String) : IO (Array String)
 @[extern "editor_tk_loop"] opaque tkLoop : IO Unit
-@[extern "editor_atomic_write"] opaque atomicWriteNative (path : @& String) (data : @& ByteArray) (localOnly : Bool) : IO Unit
+@[extern "editor_atomic_write"] opaque atomicWriteNative (path : @& String) (data : @& ByteArray) (localOnly : Bool) (kind : UInt8) (userSave preferencesOn : Bool) : IO Unit
 @[extern "editor_read_file"] opaque readFileNative (path : @& String) (limit : USize) (localOnly : Bool) : IO (Option ByteArray)
 @[extern "editor_is_word"] opaque isWordChar (codepoint : UInt32) : Bool
 
@@ -42,8 +42,42 @@ def fileAllowed (localOnly volumeLocal regular : Bool) (size : Nat) : Bool :=
 @[export editor_file_allowed] def nativeFileAllowed (localOnly volumeLocal regular : Bool)
     (size : USize) : Bool := fileAllowed localOnly volumeLocal regular size.toNat
 
-def atomicWrite (path : String) (bytes : ByteArray) : IO Unit := do
-  withBudget bytes.size maxFileBytes (atomicWriteNative path bytes (← localMode.get))
+-- All application-owned writes pass this policy; native IO repeats the check.
+inductive FileWriteKind where
+  | document | preferences | other
+  deriving DecidableEq, BEq
+
+def writeAllowed (kind : FileWriteKind) (userSave preferencesOn : Bool) : Bool :=
+  match kind with
+  | .document => userSave
+  | .preferences => preferencesOn
+  | .other => false
+
+def writeKindTag : FileWriteKind → UInt8
+  | .document => 0
+  | .preferences => 1
+  | .other => 2
+
+@[export editor_write_allowed] def nativeWriteAllowed (kind : UInt8)
+    (userSave preferencesOn : Bool) : Bool :=
+  if kind == 0 then writeAllowed .document userSave preferencesOn
+  else if kind == 1 then writeAllowed .preferences userSave preferencesOn
+  else false
+
+def withWritePermission {α : Type} (kind : FileWriteKind) (userSave preferencesOn : Bool)
+    (body : IO α) : IO α :=
+  if writeAllowed kind userSave preferencesOn then body
+  else throw <| IO.userError "File write was not authorized by Save or enabled preferences."
+
+def writeFileFor (kind : FileWriteKind) (userSave preferencesOn : Bool)
+    (path : String) (bytes : ByteArray) : IO Unit :=
+  withWritePermission kind userSave preferencesOn <|
+    withBudget bytes.size maxFileBytes (do
+      atomicWriteNative path bytes (← localMode.get) (writeKindTag kind) userSave preferencesOn)
+
+-- This API represents an explicit document-save command, not an autosave.
+def atomicWrite (path : String) (bytes : ByteArray) : IO Unit :=
+  writeFileFor .document true false path bytes
 
 def cmd (args : Array String) : IO Unit := do discard <| tk args
 def script (value : String) : IO Unit := do discard <| tkEval value
@@ -54,6 +88,82 @@ def truth (s : String) : Bool := s == "1" || s == "true"
 def number (s : String) : Nat := s.toNat?.getD 0
 def charSlice (s : String) (a b : Nat) : String := String.ofList ((s.toList.drop a).take (b-a))
 def leading (s : String) : String := String.ofList (s.toList.takeWhile (fun c => c == ' ' || c == '\t'))
+
+-- Preferences contain settings only: never document text, clipboard, searches or paths.
+structure Preferences where
+  saveFile : Bool := true
+  wrapLines : Bool := false
+  showStatus : Bool := true
+  fontSize : Nat := 13
+  deriving Inhabited, BEq
+
+initialize preferences : IO.Ref Preferences ← IO.mkRef {}
+
+def preferenceBit (b : Bool) : String := if b then "1" else "0"
+def encodePreferences (p : Preferences) : ByteArray :=
+  ("LeanEdit preferences v1\nsave=" ++ preferenceBit p.saveFile ++
+   "\nwrap=" ++ preferenceBit p.wrapLines ++ "\nstatus=" ++ preferenceBit p.showStatus ++
+   "\nfont=" ++ toString (max 6 (min 48 p.fontSize)) ++ "\n").toUTF8
+
+def decodePreferences (bytes : ByteArray) : Except String Preferences := do
+  let some value := String.fromUTF8? bytes | throw "Preferences are not valid UTF-8."
+  let fields := value.splitOn "\n"
+  if fields.length != 6 || fields[0]? != some "LeanEdit preferences v1" || fields[5]? != some "" then
+    throw "Unrecognized preferences file. Defaults are being used."
+  let get (index : Nat) (keyPrefix : String) : Except String String := do
+    let value := fields[index]?.getD ""
+    if !value.startsWith keyPrefix then throw "Invalid preference key."
+    return (value.drop keyPrefix.length).toString
+  let bit (value : String) : Except String Bool :=
+    if value == "1" then .ok true else if value == "0" then .ok false else .error "Invalid preference flag."
+  let saveFile ← bit (← get 1 "save=")
+  let wrapLines ← bit (← get 2 "wrap=")
+  let showStatus ← bit (← get 3 "status=")
+  let some fontSize := (← get 4 "font=").toNat? | throw "Invalid font size."
+  if fontSize < 6 || 48 < fontSize then throw "Font size is outside the supported range."
+  return {saveFile,wrapLines,showStatus,fontSize}
+
+def preferencesFilePath (home : String) : String :=
+  ((System.FilePath.mk home) / "Library/Preferences/local.productivity.LeanEdit.preferences").toString
+
+@[export editor_preferences_path_allowed] def preferencesPathAllowed (path home : String) : Bool :=
+  path == preferencesFilePath home
+
+@[export editor_preferences_payload_allowed] def preferencesPayloadAllowed (bytes : ByteArray) : Bool :=
+  match decodePreferences bytes with
+  | .ok p => bytes == encodePreferences p
+  | .error _ => false
+
+def preferencesPath : IO String := do
+  let some home ← IO.getEnv "HOME" | throw <| IO.userError "Cannot locate the preferences folder."
+  return preferencesFilePath home
+
+-- The eligibility flag is the old setting during the explicit ON→OFF transition.
+-- OFF is written once while ON, then all later preference persistence is skipped.
+def persistPreferencesWith (enabled : Bool) (p : Preferences) (writer : ByteArray → IO Unit) : IO Unit :=
+  if enabled then writer (encodePreferences p) else pure ()
+
+def storePreferences (enabled : Bool) (p : Preferences) : IO Unit :=
+  persistPreferencesWith enabled p fun bytes => do
+    writeFileFor .preferences false enabled (← preferencesPath) bytes
+
+def changePreferences (p : Preferences) : IO Unit := do
+  preferences.set p
+  storePreferences p.saveFile p
+
+def setSavePreferences (enabled : Bool) : IO Unit := do
+  let old ← preferences.get
+  let next := {old with saveFile:=enabled}
+  try storePreferences (old.saveFile || enabled) next
+  finally preferences.set next
+
+def loadPreferences : IO (Option String) := do
+  try
+    let some bytes ← readFileNative (← preferencesPath) 4096 true | return none
+    match decodePreferences bytes with
+    | .ok p => preferences.set p; return none
+    | .error message => return some message
+  catch _ => return some "Preferences could not be loaded; defaults are being used."
 
 structure Document where
   path : String := ""
@@ -98,15 +208,39 @@ def encodeDocument (doc : Document) (text : String) : ByteArray :=
   if text == doc.text then doc.original.getD text.toUTF8
   else ((if doc.bom then "\uFEFF" else "") ++ text.replace "\n" doc.newline).toUTF8
 
+-- A successful save is lossless for text and returns the exact reloadable document.
+-- In particular, literal leading BOMs and CR text must not silently disappear.
+def prepareSave (doc : Document) (text path : String) : Except String (ByteArray × Document) :=
+  let bytes := encodeDocument doc text
+  match decodeDocumentData path (some bytes) with
+  | .error message => .error message
+  | .ok saved =>
+    if saved.text = text then .ok (bytes, saved)
+    else .error "Saving would change the text when reopened (a leading BOM or carriage return). Nothing was written."
+
+def commitPreparedSave (writer : String → ByteArray → IO Unit) (path : String)
+    (prepared : ByteArray × Document) : IO Document := do
+  writer path prepared.1
+  return prepared.2
+
+def saveLosslessWith (writer : String → ByteArray → IO Unit) (doc : Document)
+    (text path : String) : IO Document :=
+  match prepareSave doc text path with
+  | .error message => throw <| IO.userError message
+  | .ok prepared => commitPreparedSave writer path prepared
+
+def saveCheckedBody (doc : Document) (text path : String)
+    (existing : Option ByteArray) (overwrite : Bool) : IO Document :=
+  if !overwrite && existing != (if path == doc.path then doc.original else none) then
+    throw <| IO.userError "CONFLICT: file changed on disk or destination already exists."
+  else do
+    withBudget text.utf8ByteSize maxTextBytes (pure ())
+    saveLosslessWith atomicWrite doc text path
+
 def saveDocument (doc : Document) (text path : String) (overwrite := false) : IO Document := do
   let path ← canonical path
   let existing ← readOptional path
-  let expected := if path == doc.path then doc.original else none
-  if !overwrite && existing != expected then throw <| IO.userError "CONFLICT: file changed on disk or destination already exists."
-  withBudget text.utf8ByteSize maxTextBytes (pure ())
-  let bytes := encodeDocument doc text
-  atomicWrite path bytes
-  return {doc with path,text,original:=some bytes}
+  saveCheckedBody doc text path existing overwrite
 
 def delimiter (text : String) (offset : Nat) : Option Nat := Id.run do
   let a := text.toList.toArray
@@ -343,21 +477,42 @@ def activateWindow (id : String) : IO Unit := do
   focusPane id w.pane
   cmd #["focus","-force",w.pane]
 
-def getClipboard : IO String := do
-  if ← localMode.get then return ← privateClipboard.get
-  tk #["clipboard","get"]
+def clipboardRoute {α : Type} (localOnly : Bool) (privateAction systemAction : IO α) : IO α :=
+  if localOnly then privateAction else systemAction
+
+def getClipboardWithMode (localOnly : Bool) : IO String :=
+  clipboardRoute localOnly privateClipboard.get (tk #["clipboard","get"])
+
+def getClipboard : IO String := do getClipboardWithMode (← localMode.get)
+
+def setClipboardWithMode (localOnly : Bool) (value : String) : IO Unit :=
+  withBudget value.utf8ByteSize maxTextBytes <|
+    clipboardRoute localOnly (privateClipboard.set value) (do
+      exportUsed.set true
+      cmd #["clipboard","clear"]; cmd #["clipboard","append","--",value])
+
+def copyOrCutWithMode (localOnly : Bool) (value : String) (cut : Bool)
+    (deleteSelection : IO Unit) : IO Unit := do
+  setClipboardWithMode localOnly value
+  if cut then deleteSelection
+
+-- Tcl class bindings for editor/dialog controls use the same in-process buffer.
+@[export editor_private_clipboard] def privateClipboardCall (op value : String) : IO String := do
+  if op == "get" then return ← privateClipboard.get
+  if op == "clear" then privateClipboard.set ""; return ""
+  if op == "append" then
+    let old ← privateClipboard.get
+    withBudget (old.utf8ByteSize + value.utf8ByteSize) maxTextBytes (pure ())
+    privateClipboard.set (old ++ value)
+    return ""
+  throw <| IO.userError "Unsupported private clipboard operation."
 
 def clipboard (id op : String) : IO Unit := do
   if op == "paste" then insertText id (← getClipboard)
   else
     let value ← selected id
-    withBudget value.utf8ByteSize maxTextBytes (pure ())
     if value != "" then
-      if ← localMode.get then privateClipboard.set value
-      else
-        exportUsed.set true
-        cmd #["clipboard","clear"]; cmd #["clipboard","append","--",value]
-      if op == "cut" then insertText id ""
+      copyOrCutWithMode (← localMode.get) value (op == "cut") (insertText id "")
 
 def pasteColumn (id value : String) : IO Unit := do
   let rc := (← textCall id #["index","insert"]).splitOn "."
@@ -851,6 +1006,7 @@ def initializePolicy : IO Unit := do
   cmd #["set","::leanedit::local",if ← localMode.get then "1" else "0"]
   cmd #["set","::leanedit::localChoice",if ← localMode.get then "1" else "0"]
   cmd #["set","::leanedit::textLimit",toString maxTextBytes]
+  cmd #["set","::leanedit::savePreferences",preferenceBit (← preferences.get).saveFile]
 
 def setLocalMode (enabled : Bool) : IO Unit := do
   try
@@ -959,7 +1115,12 @@ def newWindow (doc : Document := {}) : IO String := do
       cmd #[m,"add","command","-label",label,"-accelerator",accelerator,"-command",← actionScript id args]
   cmd #[id++".menu.preferences","insert","0","checkbutton","-label","Local mode",
     "-variable","::leanedit::localChoice","-command",← actionScript id #["toggle_local"]]
-  windows.modify (·.push {id,pane,panes:=#[pane]})
+  cmd #[id++".menu.preferences","insert","1","checkbutton","-label","Save preference file: ON/OFF",
+    "-variable","::leanedit::savePreferences","-command",← actionScript id #["toggle_save_preferences"]]
+  let prefs ← preferences.get
+  cmd #[pane,"configure","-wrap",if prefs.wrapLines then "word" else "none","-font",s!"Menlo {prefs.fontSize}"]
+  if !prefs.showStatus then cmd #["pack","forget",id++".status"]
+  windows.modify (·.push {id,pane,panes:=#[pane],font:=prefs.fontSize})
   cmd #[id++".menu.documents","configure","-postcommand",← actionScript id #["window_menu"]]
   bindAction ("LeanEditActivate"++id) "<ButtonPress>" id #["activate"] false
   for widget in #[id,id++".frame",id++".frame.v",id++".frame.h",id++".status"] do
@@ -1099,12 +1260,16 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   let w ← getWindow id
   match action with
   | "status" => pure ()
-  | "limits_help" => alert id "Local mode and limits" "Local mode is on at startup. Shell and Print are blocked; copy/paste uses a private LeanEdit clipboard. File contents are restricted to local volumes. Other apps and cloud-sync services remain outside this control.\n\nLimits: 16 MiB per file, 8 MiB of editable text, 4 document windows, 2 panes each. Older undo history is discarded at the 8 MiB budget. Oversized input is refused without truncating the file."
+  | "limits_help" => alert id "Local mode and limits" "Local mode is on at startup. Shell and Print are blocked; copy/paste uses a private LeanEdit clipboard. File contents are restricted to local volumes. Other apps and cloud-sync services remain outside this control.\n\nSave preference file is ON by default. Only wrapping, status visibility, font size and this switch are stored. Turning it OFF remembers OFF once, then stops preference writes until re-enabled. No automatic document backups or startup logs are written.\n\nLimits: 16 MiB per file, 8 MiB of editable text, 4 document windows, 2 panes each. Older undo history is discarded at the 8 MiB budget. Oversized input is refused without truncating the file."
   | "toggle_local" =>
     let enabled := truth (← tk #["set","::leanedit::localChoice"])
     if !enabled && (← message id "Turn off Local mode?" "Shell commands, system clipboard and Print can export document data. Local mode cannot control other apps or cloud-sync services. Allow exports for this session?" "yesno") != "yes" then
       cmd #["set","::leanedit::localChoice","1"]
     else setLocalMode enabled
+  | "toggle_save_preferences" =>
+    let enabled := truth (← tk #["set","::leanedit::savePreferences"])
+    try setSavePreferences enabled
+    finally cmd #["set","::leanedit::savePreferences",preferenceBit (← preferences.get).saveFile]
   | "activate" => activateWindow id
   | "window_menu" => refreshWindowMenu id
   | "focus" => focusPane id a
@@ -1222,9 +1387,12 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   | "wrap" =>
     let wrap := if (← textCall id #["cget","-wrap"]) == "none" then "word" else "none"
     for pane in w.panes do cmd #[pane,"configure","-wrap",wrap]
+    changePreferences {(← preferences.get) with wrapLines := wrap == "word"}
   | "toggle_status" =>
-    if truth (← tk #["winfo","ismapped",id++".status"]) then cmd #["pack","forget",id++".status"]
-    else cmd #["pack",id++".status","-fill","x"]
+    let visible :=  !(truth (← tk #["winfo","ismapped",id++".status"]))
+    if visible then cmd #["pack",id++".status","-fill","x"]
+    else cmd #["pack","forget",id++".status"]
+    changePreferences {(← preferences.get) with showStatus := visible}
   | "toggle_overtype" =>
     change id fun c => {c with overtype:=!c.overtype}
     textCmd id #["configure","-insertwidth",if w.overtype then "2" else "8"]
@@ -1232,6 +1400,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
     let size := max 6 (min 48 (Int.ofNat w.font + a.toInt?.getD 1)).toNat
     change id fun c => {c with font:=size}
     for pane in w.panes do cmd #[pane,"configure","-font",s!"Menlo {size}"]
+    changePreferences {(← preferences.get) with fontSize := size}
   | "split_pane" => splitPane id
   | "close_pane" => closePane id
   | "switch_document" =>
@@ -1281,7 +1450,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
     let help := join (shortcuts.toList.map fun (key,values) => key++"    "++values[0]!)
     let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\nControl shortcuts also have Command aliases on macOS.\n\n"++help}
     cmd #["wm","title",target,"Keyboard Shortcuts — LeanEdit"]
-  | "about" => alert id "About LeanEdit" "LeanEdit 1.2.2\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native ARM64 with leanc.\nTcl/Tk supplies the desktop widgets."
+  | "about" => alert id "About LeanEdit" "LeanEdit 1.3.0\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native ARM64 with leanc.\nTcl/Tk supplies the desktop widgets."
   | _ => throw <| IO.userError ("Unknown editor action: "++action)
 
 initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
@@ -1297,7 +1466,8 @@ initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
   if !(← windows.get).any (·.id == id) then return
   try
     let w ← getWindow id
-    let internal := ["limits_help","toggle_local","activate","window_menu","focus","status","modified","mouse","watch","pollshell","macrostep","repeatstep","toggle_record","replay","repeat_action","cancel_operation"]
+    if action == "save" && w.replaying then throw <| IO.userError "Saving cannot be replayed by a macro. Use Save explicitly."
+    let internal := ["limits_help","toggle_local","toggle_save_preferences","activate","window_menu","focus","status","modified","mouse","watch","pollshell","macrostep","repeatstep","toggle_record","replay","repeat_action","cancel_operation"]
     if !internal.contains action && !w.replaying then
       let event := args.extract 1 args.size
       let eventSize := event.foldl (fun n s => n + s.utf8ByteSize) 0
@@ -1312,7 +1482,7 @@ initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
     if (← windows.get).any (·.id == id) then updateStatus id
   catch e =>
     try alert id "LeanEdit" (toString e)
-    catch _ => IO.eprintln ("LeanEdit: "++toString e)
+    catch _ => IO.eprintln "LeanEdit could not display an error."
 
 initialize testsPassed : IO.Ref Nat ← IO.mkRef 0
 def check (name : String) (condition : Bool) : IO Unit := do
@@ -1371,10 +1541,46 @@ def selfTests : IO Unit := do
   check "file policy rejects one byte over limit" (!fileAllowed false true true (maxFileBytes+1))
   -- Headless Tcl has no clipboard; this stub verifies the real wrapper never
   -- reaches an external command in Local mode. No system clipboard is used.
-  script "set ::clipboardCalls 0; proc clipboard {args} {incr ::clipboardCalls}"
+  script "set ::clipboardCalls 0; proc clipboard {args} {incr ::clipboardCalls}; set ::selectionCalls 0; proc selection {args} {incr ::selectionCalls}"
   initializePolicy
-  expectFailure "Tcl clipboard route is blocked in Local mode" (cmd #["clipboard","append","secret"])
-  check "blocked Tcl clipboard did not reach external implementation" ((← tk #["set","::clipboardCalls"]) == "0")
+  cmd #["clipboard","clear"]
+  cmd #["clipboard","append","--","secret α😀\u0000"]
+  check "Tcl clipboard routes text into private memory" ((← privateClipboard.get) == "secret α😀\u0000")
+  check "Tcl clipboard get reads the private buffer" ((← tk #["clipboard","get"]) == "secret α😀\u0000")
+  check "private Tcl clipboard never reached OS implementation" ((← tk #["set","::clipboardCalls"]) == "0")
+  check "Tk selection paste also uses private clipboard" ((← tk #["selection","get","-selection","CLIPBOARD"]) == "secret α😀\u0000")
+  cmd #["selection","own","."]
+  check "Local selection never reached OS implementation" ((← tk #["set","::selectionCalls"]) == "0")
+  cmd #["clipboard","clear"]
+  check "private clipboard clear removes app buffer" ((← privateClipboard.get) == "")
+  let deleted ← IO.mkRef false
+  copyOrCutWithMode true "copy value" false (deleted.set true)
+  check "copy never deletes selection" (!(← deleted.get))
+  copyOrCutWithMode true "cut value" true (do
+    check "cut stores private text before deletion" ((← privateClipboard.get) == "cut value")
+    deleted.set true)
+  check "cut executes selection deletion" (← deleted.get)
+  check "Lean and Tcl share one private clipboard" ((← tk #["clipboard","get"]) == "cut value")
+  expectFailure "unsupported Tcl clipboard types are rejected" (cmd #["clipboard","append","-type","IMAGE","data"])
+  check "rejected clipboard request preserves buffer" ((← privateClipboard.get) == "cut value")
+  check "default preference persistence is ON" (({} : Preferences).saveFile)
+  for saveFile in [true,false] do
+    for wrapLines in [true,false] do
+      let prefs : Preferences := {saveFile,wrapLines,showStatus:=false,fontSize:=48}
+      check "preference settings round-trip" ((decodePreferences (encodePreferences prefs)).toOption == some prefs)
+  check "corrupt preference input is rejected" ((decodePreferences "not settings".toUTF8).toOption.isNone)
+  check "preference payload gate rejects document content" (!preferencesPayloadAllowed "secret document".toUTF8)
+  check "preference payload gate accepts canonical settings" (preferencesPayloadAllowed (encodePreferences {}))
+  check "preference filename gate rejects arbitrary targets" (!preferencesPathAllowed "/tmp/document" "/Users/example")
+  let writes ← IO.mkRef (#[] : Array ByteArray)
+  persistPreferencesWith false {} (fun bytes => writes.modify (·.push bytes))
+  check "OFF prevents preference-writer execution" ((← writes.get).isEmpty)
+  persistPreferencesWith true {saveFile:=false} (fun bytes => writes.modify (·.push bytes))
+  check "ON-to-OFF serializes the OFF choice once" ((decodePreferences (← writes.get)[0]!).toOption.map (·.saveFile) == some false)
+  persistPreferencesWith false {fontSize:=48} (fun bytes => writes.modify (·.push bytes))
+  check "OFF suppresses later preference changes" ((← writes.get).size == 1)
+  expectFailure "other file-write purposes reject without effects" (withWritePermission .other true true (deleted.set false))
+  check "rejected file permission leaves effect untouched" (← deleted.get)
   check "Tcl budget counts UTF-8 bytes, including NUL" ((← tk #["::leanedit::byteLength","α😀\u0000"]) == "7")
   check "dialog input limit rejects oversize values" (!(truth (← tk #["::leanedit::entryAllowed",String.ofList (List.replicate 65537 'x')])))
 
@@ -1456,6 +1662,22 @@ def selfTests : IO Unit := do
     finally IO.FS.removeFile link
     script "set fd [open $::oversizeFile r+]; chan truncate $fd 8388609; close $fd"
     expectFailure "decoded text over 8 MiB is rejected" (discard <| openDocument path)
+    for seed in ([{}, {bom:=true,newline:="\r\n"}, {newline:="\r"}] : List Document) do
+      for value in ["edited α😀\nsecond line\n", "single line", "", "nul\u0000value"] do
+        let saved ← saveDocument seed value path true
+        let loaded ← openDocument path
+        check "successful edited save reloads exact complete document"
+          (loaded.text == value && loaded.text == saved.text && loaded.path == saved.path &&
+           loaded.original == saved.original && loaded.bom == saved.bom && loaded.newline == saved.newline)
+    IO.FS.writeFile path "preserved"
+    expectFailure "lossy leading BOM save is rejected" (discard <| saveDocument {} "\uFEFFx" path true)
+    expectFailure "lossy carriage-return save is rejected" (discard <| saveDocument {} "a\rb" path true)
+    check "lossy saves preserve existing disk bytes" ((← IO.FS.readFile path) == "preserved")
+    expectFailure "native writer rejects missing Save authorization" (atomicWriteNative path "bad".toUTF8 true 0 false true)
+    expectFailure "native writer rejects disabled preferences" (atomicWriteNative path "bad".toUTF8 true 1 true false)
+    expectFailure "native writer rejects unknown write kind" (atomicWriteNative path "bad".toUTF8 true 2 true true)
+    expectFailure "native preferences writer cannot target a document" (atomicWriteNative path (encodePreferences {}) true 1 false true)
+    check "native rejected writes preserve disk bytes" ((← IO.FS.readFile path) == "preserved")
     IO.FS.writeFile path "small"
     expectFailure "bounded reader rejects even when caller requests a smaller cap" (discard <| readFileNative path 4 true)
     check "bounded reader accepts exact size" ((← readFileNative path 5 true) == some "small".toUTF8)
@@ -1489,6 +1711,7 @@ def selfTests : IO Unit := do
 def guiTests : IO Unit := do
   check "GUI starts on the macOS main thread" (← isMainThread)
   tkInit true
+  preferences.set {saveFile:=false}
   initializePolicy
   cmd #["wm","withdraw","."]
   let id ← newWindow
@@ -1499,7 +1722,8 @@ def guiTests : IO Unit := do
   dispatch id "select_all" #[]
   clipboard id "copy"
   check "GUI Local copy uses private clipboard" ((← privateClipboard.get) == "private text")
-  expectFailure "GUI system clipboard is blocked in Local mode" (cmd #["clipboard","append","private text"])
+  check "GUI Tk clipboard reads private content" ((← tk #["clipboard","get"]) == "private text")
+  check "GUI selection paste reads private content" ((← tk #["selection","get","-selection","CLIPBOARD"]) == "private text")
   install id {}
   clipboard id "paste"
   check "GUI private paste restores local content" ((← contents id) == "private text")
@@ -1513,6 +1737,7 @@ def guiTests : IO Unit := do
   check "GUI shrinking replacement remains allowed" ((← contents id) == "ok")
   expectFailure "GUI abbreviated insertion cannot bypass budget" (textCmd id #["ins","end","1234567"])
   cmd #["set","::leanedit::textLimit",toString maxTextBytes]
+  cmd #["set","::leanedit::savePreferences",preferenceBit (← preferences.get).saveFile]
   let second ← newWindow
   let third ← newWindow
   let fourth ← newWindow
@@ -1646,16 +1871,18 @@ def sizeBenchmark : IO Unit := do
 
 def main (args : List String) : IO UInt32 := do
   if args.contains "--help" then
-    IO.println "LeanEdit 1.2.2 — native Lean text editor\nUsage: LeanEdit [UTF-8 files…]\n       LeanEdit --self-test\n       LeanEdit --gui-self-test\n       LeanEdit --size-benchmark"
+    IO.println "LeanEdit 1.3.0 — native Lean text editor\nUsage: LeanEdit [UTF-8 files…]\n       LeanEdit --self-test\n       LeanEdit --gui-self-test\n       LeanEdit --size-benchmark"
     return 0
-  if args.contains "--version" then IO.println "LeanEdit 1.2.2 (Lean 4.35.0-rc3 → C → ARM64; Tcl/Tk 9.0.4)"; return 0
+  if args.contains "--version" then IO.println "LeanEdit 1.3.0 (Lean 4.35.0-rc3 → C → ARM64; Tcl/Tk 9.0.4)"; return 0
   if args.contains "--size-benchmark" then sizeBenchmark; return 0
   if args.contains "--self-test" then selfTests; return 0
   if args.contains "--gui-self-test" then guiTests; return 0
   tkInit true
+  let preferenceWarning ← loadPreferences
   initializePolicy
   cmd #["wm","withdraw","."]
   let id ← newWindow
+  if let some warning := preferenceWarning then alert id "Preferences" warning
   script "proc ::tk::mac::Quit {} {editor __app quit_all}"
   script "proc ::tk::mac::OpenDocument {args} {foreach path $args {editor __app open $path}}"
   for path in args do

@@ -99,7 +99,7 @@ def main():
         'CFBundleExecutable': 'LeanEdit', 'CFBundleName': 'LeanEdit',
         'CFBundleDisplayName': 'LeanEdit', 'CFBundleIdentifier': 'local.productivity.LeanEdit',
         'CFBundleInfoDictionaryVersion': '6.0',
-        'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': '1.2.2', 'CFBundleVersion': '9',
+        'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': '1.3.0', 'CFBundleVersion': '10',
         'CFBundleIconFile': 'LeanEdit-graphite.icns', 'LSMinimumSystemVersion': '14.0',
         'NSHighResolutionCapable': True,
         'CFBundleDocumentTypes': [{'CFBundleTypeName': 'UTF-8 Text', 'CFBundleTypeRole': 'Editor',

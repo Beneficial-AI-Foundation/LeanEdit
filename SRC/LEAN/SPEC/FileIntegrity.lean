@@ -1,12 +1,17 @@
 import CODE.LeanEdit
 
 /-!
-# 1. File integrity: recover unchanged documents
+# 1. File integrity: successful saves recover exact text and saved documents
 
-These specifications connect loading, encoding and reloading accepted files. They protect original bytes, including newline and BOM details. They describe the codec and IO wrappers, not successful disk writes or the absence of other writers.
+These specifications connect the real save and open operations. Every successful save records recoverable bytes and exactly the requested text; opening those unchanged bytes restores the complete saved Document. They also preserve original loaded bytes and formatting. Successful, faithful filesystem operations and no intervening byte changes remain explicit assumptions.
 -/
 
 namespace LeanEditSpec
+
+/-- A successful execution of an actual IO computation, allowing its world token to
+change. This observes a return value; it does not assume writes are effect-free. -/
+def IOCompletes {α : Type} (action : IO α) (value : α) : Prop :=
+  ∃ (before after : Void IO.RealWorld), action before = .ok value after
 
 /--
 After a file is successfully decoded, encoding it without edits gives back exactly the
@@ -94,5 +99,64 @@ path.
 def absent_document_is_empty : Prop :=
   ∀ (path : String),
     decodeDocument path none = pure ({path} : Document)
+
+/--
+Every accepted save image decodes to its complete saved document, even after edits or
+Save As. The check is performed before any write.
+-/
+def prepared_save_reloads : Prop :=
+  ∀ (doc : Document) (text path : String) (bytes : ByteArray) (saved : Document), prepareSave doc text path = .ok (bytes, saved) → decodeDocumentData path (some bytes) = .ok saved
+
+/--
+Every accepted save image preserves the exact text supplied by the editor. An encoding
+that would lose text is rejected instead of silently changing it.
+-/
+def prepared_save_preserves_text : Prop :=
+  ∀ (doc : Document) (text path : String) (bytes : ByteArray) (saved : Document), prepareSave doc text path = .ok (bytes, saved) → saved.text = text
+
+/--
+The accepted saved document records precisely the bytes being passed to the writer,
+which connects the later unchanged-file assumption to the actual save payload.
+-/
+def prepared_save_remembers_bytes : Prop :=
+  ∀ (doc : Document) (text path : String) (bytes : ByteArray) (saved : Document), prepareSave doc text path = .ok (bytes, saved) → saved.original = some bytes
+
+/--
+A successful decode records exactly the path supplied to the decoder.
+-/
+def decoded_document_path : Prop :=
+  ∀ (path : String) (bytes : ByteArray) (doc : Document), decodeDocumentData path (some bytes) = .ok doc → doc.path = path
+
+/--
+Whenever the actual lossless-save body successfully returns, its result contains the
+exact input text and a complete document recoverable from its written bytes. The writer
+may change the world; no effect-free-write assumption is made.
+-/
+def lossless_writer_result : Prop :=
+  ∀ (writer : String → ByteArray → IO Unit) (doc : Document) (text path : String) (saved : Document), IOCompletes (saveLosslessWith writer doc text path) saved → ∃ bytes, saved.original = some bytes ∧ decodeDocumentData path (some bytes) = .ok saved ∧ saved.text = text ∧ saved.path = path
+
+/--
+Every successful execution of saveDocument returns a document whose exact text fits the
+budget and whose recorded bytes decode back to that complete document. This is a
+postcondition of the real save entry point, not just a separate codec model.
+-/
+def successful_save_certificate : Prop :=
+  ∀ (doc : Document) (text path : String) (overwrite : Bool) (saved : Document), IOCompletes (saveDocument doc text path overwrite) saved → ∃ bytes, saved.original = some bytes ∧ decodeDocumentData saved.path (some bytes) = .ok saved ∧ saved.text = text ∧ saved.text.utf8ByteSize ≤ maxTextBytes
+
+/--
+If an actual save succeeds and a later open resolves to the saved path and reads the
+same saved bytes, the real openDocument operation returns the entire saved document
+exactly, including its text, bytes, path, BOM and newline metadata. Native IO must
+faithfully report those unchanged bytes; cursor positions and undo history are not part
+of Document.
+-/
+def saved_file_unchanged_reload : Prop :=
+  ∀ (doc : Document) (text path : String) (overwrite : Bool) (saved : Document)
+    (bytes : ByteArray) (before resolved read : Void IO.RealWorld),
+    IOCompletes (saveDocument doc text path overwrite) saved →
+    saved.original = some bytes →
+    canonical saved.path before = .ok saved.path resolved →
+    readOptional saved.path resolved = .ok (some bytes) read →
+    openDocument saved.path before = .ok saved read
 
 end LeanEditSpec

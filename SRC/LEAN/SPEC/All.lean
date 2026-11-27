@@ -1,6 +1,7 @@
 import SPEC.FileIntegrity
 import SPEC.SaveSafety
 import SPEC.Privacy
+import SPEC.FilePrivacy
 import SPEC.Resources
 import SPEC.Encoding
 import SPEC.Editing

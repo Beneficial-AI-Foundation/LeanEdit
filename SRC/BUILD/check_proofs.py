@@ -43,7 +43,7 @@ def inspect_layers():
                 proofs[name] = module
         modules[module] = (path, imports)
     assert set(specs) == set(proofs), 'Every specification must have exactly one matching theorem'
-    assert len(specs) == 51, 'The existing 51 specifications must be preserved'
+    assert len(specs) >= 51, 'The existing 51 specifications must be preserved'
     return modules, specs, proofs
 
 

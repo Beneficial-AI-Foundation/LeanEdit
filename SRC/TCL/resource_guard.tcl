@@ -12,9 +12,41 @@ namespace eval ::leanedit {
 if {[llength [info commands ::leanedit::clipboardNative]] == 0} {
     rename ::clipboard ::leanedit::clipboardNative
     proc ::clipboard {args} {
-        if {$::leanedit::local} {error {Local mode uses the private LeanEdit clipboard.}}
+        if {$::leanedit::local} {
+            if {![llength $args]} {error {Missing clipboard operation.}}
+            set op [tcl::prefix match {append clear get} [lindex $args 0]]
+            set rest [lrange $args 1 end]
+            while {[llength $rest] && [string match -* [lindex $rest 0]]} {
+                set option [lindex $rest 0]
+                if {$option eq "--"} {set rest [lrange $rest 1 end]; break}
+                if {$option ni {-displayof -type -format} || [llength $rest] < 2} {error {Unsupported clipboard option.}}
+                if {$option eq "-type" && [lindex $rest 1] ni {STRING UTF8_STRING}} {error {Private clipboard contains text only.}}
+                set rest [lrange $rest 2 end]
+            }
+            if {$op eq "append"} {
+                if {[llength $rest] != 1} {error {Clipboard append needs one text value.}}
+                return [leanedit_private_clipboard append [lindex $rest 0]]
+            }
+            if {[llength $rest]} {error {Unexpected clipboard arguments.}}
+            return [leanedit_private_clipboard $op {}]
+        }
         set ::leanedit::exported 1
         tailcall ::leanedit::clipboardNative {*}$args
+    }
+}
+# Tk class paste routes use selection get, not always clipboard get.
+if {[llength [info commands ::leanedit::selectionNative]] == 0 && [llength [info commands ::selection]]} {
+    rename ::selection ::leanedit::selectionNative
+    proc ::selection {args} {
+        if {$::leanedit::local} {
+            if {![llength $args]} {error {Missing selection operation.}}
+            set op [tcl::prefix match {clear get handle own} [lindex $args 0]]
+            if {$op eq "get"} {return [leanedit_private_clipboard get {}]}
+            # No OS selection ownership or export handlers in Local mode.
+            return {}
+        }
+        set ::leanedit::exported 1
+        tailcall ::leanedit::selectionNative {*}$args
     }
 }
 proc ::leanedit::byteLength {text} {string length [encoding convertto utf-8 $text]}

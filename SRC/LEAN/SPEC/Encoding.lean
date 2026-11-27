@@ -1,14 +1,14 @@
 import CODE.LeanEdit
 
 /-!
-# 5. Edited-file encoding: honor BOM and newline settings
+# 6. Edited-file encoding: honor BOM and newline settings
 
 These specifications describe the bytes produced after an edit. They establish the chosen encoding formula, including the optional three-byte UTF-8 BOM; they do not claim that all arbitrary edited text survives newline normalization unchanged.
 -/
 
 namespace LeanEditSpec
 
-/--
+/--PRIMARY SPEC
 An edited document with BOM enabled encodes to the three BOM bytes followed by UTF-8
 text using the selected newline replacement.
 -/

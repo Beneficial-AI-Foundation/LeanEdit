@@ -29,13 +29,8 @@ specification connects it to the real implementation; the application does not i
 this definition.
 -/
 def checkedSave (doc : Document) (text path : String)
-    (existing : Option ByteArray) (overwrite : Bool) : IO Document := do
-  if saveConflict doc path existing overwrite then
-    throw <| IO.userError "CONFLICT: file changed on disk or destination already exists."
-  withBudget text.utf8ByteSize maxTextBytes (pure ())
-  let bytes := encodeDocument doc text
-  atomicWrite path bytes
-  return {doc with path,text,original:=some bytes}
+    (existing : Option ByteArray) (overwrite : Bool) : IO Document :=
+  saveCheckedBody doc text path existing overwrite
 
 /--
 The real save operation first resolves the path and reads existing bytes, then runs

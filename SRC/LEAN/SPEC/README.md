@@ -1,33 +1,35 @@
 # What the specifications say
 
-Each named `def … : Prop` is a statement to prove, with an English description
-immediately above it. Its matching theorem is in the same-named file under
-`../PROOF/`. `All.lean` presents the groups in the order below. All **51** current
-statements are proved; their assumptions and conclusions are preserved from the
-previous theorem file.
+Each named `def … : Prop` is a statement to prove, with a brief English explanation
+immediately above it. Its matching theorem is in the same-named file in `../PROOF/`.
+All **78** statements are proved, including the original 51 unchanged statements.
 
 | Priority | Group | Statements | Why it matters |
 | --- | --- | ---: | --- |
-| 1 | [File integrity](FileIntegrity.lean) | 10 | Loading, encoding unchanged text and reloading preserve the accepted document and original bytes. |
-| 2 | [Save safety](SaveSafety.lean) | 8 | Conflicting saves are rejected before writing unless overwrite is explicit. |
-| 3 | [Local-mode privacy](Privacy.lean) | 6 | Shell and Print stop at the export gate; the policy rejects remote-volume metadata. |
-| 4 | [Resource safety](Resources.lean) | 12 | Over-budget operations and invalid file metadata are rejected; shell buffers remain bounded. |
-| 5 | [Encoding](Encoding.lean) | 4 | Edited output follows the stated BOM and newline-replacement rules. |
-| 6 | [Editing correctness](Editing.lean) | 4 | Indentation can be reversed and zero indentation does nothing. |
-| 7 | [Navigation safety](Navigation.lean) | 7 | Word movement and slices remain within the stated bounds. |
+| 1 | [File integrity](FileIntegrity.lean) | 17 | A successful save reloads exactly when the same saved bytes are read; unchanged loaded bytes are also preserved. |
+| 2 | [Save safety](SaveSafety.lean) | 8 | Conflicting saves fail before writing unless overwrite is explicit. |
+| 3 | [Local-mode privacy](Privacy.lean) | 13 | Clipboard actions use private memory; Shell/Print and remote volumes are refused. |
+| 4 | [File-write privacy](FilePrivacy.lean) | 13 | Only authorized document/preferences writes pass; OFF suppresses persistence; preferences have a fixed path and canonical settings format. |
+| 5 | [Resource safety](Resources.lean) | 12 | Budget and file-admission checks reject oversized operations; shell buffers stay bounded. |
+| 6 | [Encoding](Encoding.lean) | 4 | BOM and newline encoding obey their stated rules. |
+| 7 | [Editing correctness](Editing.lean) | 4 | Indentation can be reversed; zero indentation does nothing. |
+| 8 | [Navigation safety](Navigation.lean) | 7 | Word movement and slices stay within their stated bounds. |
 
-These are component guarantees. None asserts that disk IO always succeeds, all
-edited text round-trips without normalization, the entire application never
-crashes, or other software cannot upload saved files. A general “no file writes
-without explicit user consent” property is also not established here. Broader
-verification goals and trust boundaries are explained in manual Sections 3.2–3.6.
+The save theorem uses successful execution of the real IO save function, then
+assumes canonical path resolution and an unchanged filesystem read. It restores
+the complete saved `Document`, including exactly the requested text. That record
+excludes cursor, undo and window state. Native writes and OS reads remain trusted.
 
-`SaveSafety.lean` contains `expectedBytes`, `saveConflict` and `checkedSave`, the
-definitions needed to state save-policy properties. The decomposition statement
-connects that specification-level save body to the real function in CODE.
-Proof-only lemmas and local proof instances live exclusively in PROOF.
+Clipboard and file-write guarantees cover the actual Lean routing and permission
+functions. C/Tcl wiring is tested. There is no whole-program effect-trace theorem,
+whole-app crash-freedom theorem, or machine-wide guarantee about cloud sync,
+swap, crash reports, native dialogs or other software. Turning preferences OFF
+stores OFF once using the previous ON authorization, then suppresses later writes.
 
-From the repository root, `python3 SRC/BUILD/check_proofs.py` checks the import
-boundaries, builds the three layers in order on a fresh import path, checks a
-proof for each specification and audits every theorem's logical axioms.
-`verification.json` records the resulting statement/proof map and source hashes.
+`SaveSafety.lean` names the expected-byte/conflict rules and aliases the actual
+save body. `FileIntegrity.lean` defines successful IO observation for its save
+postconditions. Proof-only helpers live exclusively in PROOF.
+
+Run `python3 SRC/BUILD/check_proofs.py` from the repository root. It enforces import
+boundaries, builds CODE, SPEC and PROOF on a fresh import path, and audits every
+matching theorem's axioms. `verification.json` records the inventory and hashes.

@@ -1,7 +1,7 @@
 import CODE.LeanEdit
 
 /-!
-# 4. Resource safety: reject over-budget work before it runs
+# 5. Resource safety: reject over-budget work before it runs
 
 These specifications bound admitted sizes and shell-output accumulation and reject special or oversized files. They do not reserve RAM or prove whole-app crash freedom; allocation failures in the runtime or native libraries remain possible.
 -/

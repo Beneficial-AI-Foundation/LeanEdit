@@ -1,7 +1,7 @@
 import CODE.LeanEdit
 
 /-!
-# 7. Navigation safety: stay within the text
+# 8. Navigation safety: stay within the text
 
 These specifications bound slices and word-navigation offsets. They establish size and direction properties, not a complete linguistic definition of a word or every GUI cursor behavior.
 -/

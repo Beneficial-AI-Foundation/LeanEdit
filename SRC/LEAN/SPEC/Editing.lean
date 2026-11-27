@@ -1,7 +1,7 @@
 import CODE.LeanEdit
 
 /-!
-# 6. Editing correctness: reversible indentation
+# 7. Editing correctness: reversible indentation
 
 These specifications protect text during indentation transformations. They concern the pure text functions, not every widget action or the native undo stack.
 -/
