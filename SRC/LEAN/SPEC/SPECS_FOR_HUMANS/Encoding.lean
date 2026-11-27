@@ -18,7 +18,8 @@ def changed_bom_encoding : Prop :=
     encodeDocument doc text =
       ByteArray.mk #[239,187,191] ++ (text.replace "\n" doc.newline).toUTF8
 
-/--
+
+/--PRIMARY SPEC
 An edited document with BOM disabled encodes exactly the newline-replaced text as UTF-8,
 without adding a BOM.
 -/
@@ -27,7 +28,8 @@ def changed_no_bom_encoding : Prop :=
     (_htext : text ≠ doc.text) (_hbom : doc.bom = false),
     encodeDocument doc text = (text.replace "\n" doc.newline).toUTF8
 
-/--
+
+/--PRIMARY SPEC
 The first three bytes of an edited BOM-enabled document are exactly the UTF-8 BOM
 marker.
 -/
@@ -36,12 +38,5 @@ def changed_bom_prefix : Prop :=
     (_htext : text ≠ doc.text) (_hbom : doc.bom = true),
     (encodeDocument doc text).extract 0 3 = ByteArray.mk #[239,187,191]
 
-/--
-Adding the UTF-8 BOM increases the encoded body size by exactly three bytes.
--/
-def changed_bom_size : Prop :=
-  ∀ (doc : Document) (text : String)
-    (_htext : text ≠ doc.text) (_hbom : doc.bom = true),
-    (encodeDocument doc text).size = 3 + (text.replace "\n" doc.newline).toUTF8.size
 
 end LeanEditSpec

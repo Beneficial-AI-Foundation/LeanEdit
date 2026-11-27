@@ -31,7 +31,8 @@ Generated files, external runtime dependencies and preserved history are separat
 | Path | Contents and allowed dependencies |
 | --- | --- |
 | `SRC/LEAN/CODE/` | Implementation; imports neither SPEC nor PROOF |
-| `SRC/LEAN/SPEC/` | 78 named propositions and specification helpers; imports CODE |
+| `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | 43 user-facing promises, described with `/--PRIMARY SPEC` |
+| `SRC/LEAN/SPEC/SECONDARY_SPECS/` | 35 supporting specifications plus shared vocabulary, described with `/--SECONDARY SPEC` |
 | `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
 | `SRC/TCL/` | Widget/clipboard policy and its tests |
@@ -41,7 +42,9 @@ Generated files, external runtime dependencies and preserved history are separat
 | `verification.json` | Specification-to-proof inventory and source fingerprints |
 
 Start with [the ordered specification catalogue](SRC/LEAN/SPEC/README.md).
-Every specification has a brief English description. Groups lead with file
+Start with `SPECS_FOR_HUMANS/`; `SECONDARY_SPECS/` holds internal supporting facts.
+Both stay in the SPEC layer and import no proofs. Every specification has a brief
+English description, and the checker enforces its marker and folder. Groups lead with file
 recovery and save safety, then privacy, resources, encoding, editing and navigation.
 Broader unproved goals remain in manual Section 3.2 rather than being presented
 as proved specifications.

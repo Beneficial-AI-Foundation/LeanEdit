@@ -2,6 +2,8 @@
   "toolchain": "Lean (version 4.35.0-rc3, arm64-apple-darwin24.6.0, commit 470d5ce1400764999581fd26d5d72b00d990b0f4, Release)",
   "specification_count": 78,
   "theorem_count": 78,
+  "primary_specification_count": 43,
+  "secondary_specification_count": 35,
   "theorems": [
     "absent_document_is_empty",
     "actual_preferences_off_no_write",
@@ -90,343 +92,433 @@
   "layers_checked": [
     "CODE imports neither SPEC nor PROOF",
     "SPEC imports no PROOF",
-    "each stated specification has its named proof"
+    "each stated specification has its named proof",
+    "primary and secondary descriptions match their folders"
   ],
   "specifications": {
-    "indent_roundtrip": {
-      "statement": "SPEC.Editing",
-      "proof": "PROOF.Editing"
-    },
-    "indent_zero": {
-      "statement": "SPEC.Editing",
-      "proof": "PROOF.Editing"
-    },
     "indent_line_roundtrip": {
-      "statement": "SPEC.Editing",
-      "proof": "PROOF.Editing"
+      "statement": "SPEC.SECONDARY_SPECS.Editing",
+      "proof": "PROOF.Editing",
+      "kind": "secondary"
     },
     "indent_line_zero": {
-      "statement": "SPEC.Editing",
-      "proof": "PROOF.Editing"
-    },
-    "changed_bom_encoding": {
-      "statement": "SPEC.Encoding",
-      "proof": "PROOF.Encoding"
-    },
-    "changed_no_bom_encoding": {
-      "statement": "SPEC.Encoding",
-      "proof": "PROOF.Encoding"
-    },
-    "changed_bom_prefix": {
-      "statement": "SPEC.Encoding",
-      "proof": "PROOF.Encoding"
+      "statement": "SPEC.SECONDARY_SPECS.Editing",
+      "proof": "PROOF.Editing",
+      "kind": "secondary"
     },
     "changed_bom_size": {
-      "statement": "SPEC.Encoding",
-      "proof": "PROOF.Encoding"
-    },
-    "loaded_unchanged_bytes": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.Encoding",
+      "proof": "PROOF.Encoding",
+      "kind": "secondary"
     },
     "unchanged_reload": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
-    },
-    "unchanged_reload_io": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "decode_records_original": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "successful_decode_io": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "unchanged_bytes": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "unchanged_without_original": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "utf8_roundtrip": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
-    },
-    "invalid_utf8_rejected": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
-    },
-    "absent_document_is_empty": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "prepared_save_reloads": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "prepared_save_preserves_text": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "prepared_save_remembers_bytes": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "decoded_document_path": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "lossless_writer_result": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
-    },
-    "successful_save_certificate": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
-    },
-    "saved_file_unchanged_reload": {
-      "statement": "SPEC.FileIntegrity",
-      "proof": "PROOF.FileIntegrity"
-    },
-    "write_permission_classification": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "other_file_writes_rejected": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "unrequested_document_write_rejected": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "disabled_preferences_write_rejected": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
+      "statement": "SPEC.SECONDARY_SPECS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "secondary"
     },
     "native_write_policy_connection": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
+      "statement": "SPEC.SECONDARY_SPECS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "secondary"
     },
     "native_unknown_write_rejected": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "preferences_default_on": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
+      "statement": "SPEC.SECONDARY_SPECS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "secondary"
     },
     "preferences_off_no_effect": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "actual_preferences_off_no_write": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "preferences_payload_only": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
+      "statement": "SPEC.SECONDARY_SPECS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "secondary"
     },
     "preferences_font_bounded": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "preferences_path_fixed": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "preferences_payload_valid": {
-      "statement": "SPEC.FilePrivacy",
-      "proof": "PROOF.FilePrivacy"
-    },
-    "word_navigation_bounded": {
-      "statement": "SPEC.Navigation",
-      "proof": "PROOF.Navigation"
-    },
-    "word_forward_bounds": {
-      "statement": "SPEC.Navigation",
-      "proof": "PROOF.Navigation"
-    },
-    "word_backward_bounds": {
-      "statement": "SPEC.Navigation",
-      "proof": "PROOF.Navigation"
+      "statement": "SPEC.SECONDARY_SPECS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "secondary"
     },
     "slice_length": {
-      "statement": "SPEC.Navigation",
-      "proof": "PROOF.Navigation"
+      "statement": "SPEC.SECONDARY_SPECS.Navigation",
+      "proof": "PROOF.Navigation",
+      "kind": "secondary"
     },
     "slice_bounded": {
-      "statement": "SPEC.Navigation",
-      "proof": "PROOF.Navigation"
+      "statement": "SPEC.SECONDARY_SPECS.Navigation",
+      "proof": "PROOF.Navigation",
+      "kind": "secondary"
     },
     "slice_no_growth": {
-      "statement": "SPEC.Navigation",
-      "proof": "PROOF.Navigation"
+      "statement": "SPEC.SECONDARY_SPECS.Navigation",
+      "proof": "PROOF.Navigation",
+      "kind": "secondary"
     },
     "slice_reversed_empty": {
-      "statement": "SPEC.Navigation",
-      "proof": "PROOF.Navigation"
-    },
-    "local_shell_rejected": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
-    },
-    "local_print_rejected": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
-    },
-    "remote_file_rejected": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
+      "statement": "SPEC.SECONDARY_SPECS.Navigation",
+      "proof": "PROOF.Navigation",
+      "kind": "secondary"
     },
     "admitted_file_is_local": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
+      "statement": "SPEC.SECONDARY_SPECS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "secondary"
     },
     "local_export_rejected": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
+      "statement": "SPEC.SECONDARY_SPECS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "secondary"
     },
     "unrestricted_export": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
+      "statement": "SPEC.SECONDARY_SPECS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "secondary"
     },
     "local_clipboard_route": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
-    },
-    "local_clipboard_read": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
-    },
-    "local_clipboard_write": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
-    },
-    "local_copy_private": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
-    },
-    "local_cut_private": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
+      "statement": "SPEC.SECONDARY_SPECS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "secondary"
     },
     "tcl_private_clipboard_read": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
+      "statement": "SPEC.SECONDARY_SPECS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "secondary"
     },
     "tcl_private_clipboard_clear": {
-      "statement": "SPEC.Privacy",
-      "proof": "PROOF.Privacy"
-    },
-    "budget_rejects_without_effects": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
-    },
-    "oversized_file_rejected": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
-    },
-    "special_file_rejected": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
+      "statement": "SPEC.SECONDARY_SPECS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "secondary"
     },
     "native_file_policy_connection": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
+      "statement": "SPEC.SECONDARY_SPECS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "secondary"
     },
     "admitted_file_size": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
+      "statement": "SPEC.SECONDARY_SPECS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "secondary"
     },
     "admitted_file_regular": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
-    },
-    "bounded_append_rejects": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
-    },
-    "bounded_append_content": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
-    },
-    "bounded_append_size": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
+      "statement": "SPEC.SECONDARY_SPECS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "secondary"
     },
     "admitted_iff": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
+      "statement": "SPEC.SECONDARY_SPECS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "secondary"
     },
     "admitted_sum_bounds": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
+      "statement": "SPEC.SECONDARY_SPECS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "secondary"
     },
     "budget_accepts": {
-      "statement": "SPEC.Resources",
-      "proof": "PROOF.Resources"
+      "statement": "SPEC.SECONDARY_SPECS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "secondary"
     },
     "saveDocument_decomposition": {
-      "statement": "SPEC.SaveSafety",
-      "proof": "PROOF.SaveSafety"
+      "statement": "SPEC.SECONDARY_SPECS.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "kind": "secondary"
+    },
+    "indent_roundtrip": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Editing",
+      "proof": "PROOF.Editing",
+      "kind": "primary"
+    },
+    "indent_zero": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Editing",
+      "proof": "PROOF.Editing",
+      "kind": "primary"
+    },
+    "changed_bom_encoding": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Encoding",
+      "proof": "PROOF.Encoding",
+      "kind": "primary"
+    },
+    "changed_no_bom_encoding": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Encoding",
+      "proof": "PROOF.Encoding",
+      "kind": "primary"
+    },
+    "changed_bom_prefix": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Encoding",
+      "proof": "PROOF.Encoding",
+      "kind": "primary"
+    },
+    "loaded_unchanged_bytes": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "primary"
+    },
+    "unchanged_reload_io": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "primary"
+    },
+    "invalid_utf8_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "primary"
+    },
+    "absent_document_is_empty": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "primary"
+    },
+    "successful_save_certificate": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "primary"
+    },
+    "saved_file_unchanged_reload": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "kind": "primary"
+    },
+    "write_permission_classification": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "other_file_writes_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "unrequested_document_write_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "disabled_preferences_write_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "preferences_default_on": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "actual_preferences_off_no_write": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "preferences_payload_only": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "preferences_path_fixed": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "preferences_payload_valid": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "kind": "primary"
+    },
+    "word_navigation_bounded": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Navigation",
+      "proof": "PROOF.Navigation",
+      "kind": "primary"
+    },
+    "word_forward_bounds": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Navigation",
+      "proof": "PROOF.Navigation",
+      "kind": "primary"
+    },
+    "word_backward_bounds": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Navigation",
+      "proof": "PROOF.Navigation",
+      "kind": "primary"
+    },
+    "local_shell_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "primary"
+    },
+    "local_print_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "primary"
+    },
+    "remote_file_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "primary"
+    },
+    "local_clipboard_read": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "primary"
+    },
+    "local_clipboard_write": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "primary"
+    },
+    "local_copy_private": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "primary"
+    },
+    "local_cut_private": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy",
+      "proof": "PROOF.Privacy",
+      "kind": "primary"
+    },
+    "budget_rejects_without_effects": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "primary"
+    },
+    "oversized_file_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "primary"
+    },
+    "special_file_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "primary"
+    },
+    "bounded_append_rejects": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "primary"
+    },
+    "bounded_append_content": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "primary"
+    },
+    "bounded_append_size": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Resources",
+      "proof": "PROOF.Resources",
+      "kind": "primary"
     },
     "rejected_save_is_error": {
-      "statement": "SPEC.SaveSafety",
-      "proof": "PROOF.SaveSafety"
+      "statement": "SPEC.SPECS_FOR_HUMANS.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "kind": "primary"
     },
     "conflict_iff": {
-      "statement": "SPEC.SaveSafety",
-      "proof": "PROOF.SaveSafety"
+      "statement": "SPEC.SPECS_FOR_HUMANS.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "kind": "primary"
     },
     "same_path_conflict_iff": {
-      "statement": "SPEC.SaveSafety",
-      "proof": "PROOF.SaveSafety"
+      "statement": "SPEC.SPECS_FOR_HUMANS.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "kind": "primary"
     },
     "save_as_existing_conflicts": {
-      "statement": "SPEC.SaveSafety",
-      "proof": "PROOF.SaveSafety"
+      "statement": "SPEC.SPECS_FOR_HUMANS.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "kind": "primary"
     },
     "deleted_file_conflicts": {
-      "statement": "SPEC.SaveSafety",
-      "proof": "PROOF.SaveSafety"
+      "statement": "SPEC.SPECS_FOR_HUMANS.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "kind": "primary"
     },
     "new_file_allowed": {
-      "statement": "SPEC.SaveSafety",
-      "proof": "PROOF.SaveSafety"
+      "statement": "SPEC.SPECS_FOR_HUMANS.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "kind": "primary"
     },
     "explicit_overwrite_allowed": {
-      "statement": "SPEC.SaveSafety",
-      "proof": "PROOF.SaveSafety"
+      "statement": "SPEC.SPECS_FOR_HUMANS.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "kind": "primary"
     }
   },
   "sha256": {
     "SRC/LEAN/CODE/LeanEdit.lean": "8b4310f3244dd49315dcf3aadbf2b826da3f2830336bce39c8be2a41046e20cf",
     "SRC/LEAN/PROOF/All.lean": "0168cae4d7d9fac92e247be36c47b2881249fa946a38d72106dd63de683b8885",
     "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
-    "SRC/LEAN/PROOF/Editing.lean": "7ddd37d6a175646fc5c7b5769c27322fe8f658e8f52fcca1bad3390fc7d2dd09",
-    "SRC/LEAN/PROOF/Encoding.lean": "452bbcd2d94a06afe00bf9616145bd59fd83c40b77726a177c96b4aa33e92659",
-    "SRC/LEAN/PROOF/FileIntegrity.lean": "e13b2a48332bd8f77695647d84153346ebce74c654d1dd178603404ec7e0f0aa",
-    "SRC/LEAN/PROOF/FilePrivacy.lean": "bc6f9790600f5b6aa8a068064fa85fc2d01150ee97caa183848ccbb9c05901ee",
-    "SRC/LEAN/PROOF/Navigation.lean": "7fed4d5a777bce2179a8c9f8b08db9cf7798fb7beeada35cb9a8f432f8479de8",
-    "SRC/LEAN/PROOF/Privacy.lean": "7b2b30698dd64cbb386501a1ce5a7b6abb57bfdba06a60a0040e6b8cf154d5c2",
-    "SRC/LEAN/PROOF/Resources.lean": "84adc73a42fb409aa4bde5e9fad323490b8ff09abfd9e43d6d9003e026bb766b",
-    "SRC/LEAN/PROOF/SaveSafety.lean": "f18c6ee8965e3bb3ec49cb26f195f316ee2234cc10fd2f653c54cb9606d772c1",
-    "SRC/LEAN/SPEC/All.lean": "dc612ec089617117d86f5f81540b76892167a52dc4b5796c46212f19fc9a1464",
-    "SRC/LEAN/SPEC/Editing.lean": "d5a6a97224768496ef8a22f3ed0bc0b2d1717a533312cec6ae000463cb596501",
-    "SRC/LEAN/SPEC/Encoding.lean": "30d3d7406d67513b353d970fe9036eec1e09ffa6b234391cfae456057c7f48c0",
-    "SRC/LEAN/SPEC/FileIntegrity.lean": "a71fe3ea9bdc242b309db53fadc61241e758e3b386dc794a533f019725cafb59",
-    "SRC/LEAN/SPEC/FilePrivacy.lean": "ce2673892361c028fd3e4a137790fb2b5926eae98b1e98906438a038d87eb483",
-    "SRC/LEAN/SPEC/Navigation.lean": "df9ecdf42de552303ea384947b7eac148170e58f84b4dda69ea356481bc23d28",
-    "SRC/LEAN/SPEC/Privacy.lean": "67dd82faebb66dd3f23cd6b224177add21e8b0f867caf2242f4984f71b650f67",
-    "SRC/LEAN/SPEC/Resources.lean": "b9c24ca6985e1385b4771c869aeb0042400c92065ed5237577031727539776a0",
-    "SRC/LEAN/SPEC/SaveSafety.lean": "1700e4179331f954d890936e771e38ecf63d19796b5a6e370316e92b54730aa8",
+    "SRC/LEAN/PROOF/Editing.lean": "2900036ecad7be98cc6513042d844d58eeb43c65d8817a83ec01cf92ac30e80f",
+    "SRC/LEAN/PROOF/Encoding.lean": "8e79ef904e8ff5b05144a2e26f06f87f0f5b9d7f983e6bb617ab61c154a95fb8",
+    "SRC/LEAN/PROOF/FileIntegrity.lean": "47f722819d888331b6958ba2268ff3abec414514d7d47c4cf88a043ee9a83b7b",
+    "SRC/LEAN/PROOF/FilePrivacy.lean": "b1fcfbbc5d2375632cfb5feff69895f193133c497826d8bd0485082d75fcce87",
+    "SRC/LEAN/PROOF/Navigation.lean": "e0fd4ac2ba317a8f8e67362e7ee420c517bf78319757d9ec2c12e169ad9dc992",
+    "SRC/LEAN/PROOF/Privacy.lean": "dc6145ce8f3b4096041455eed54cf89fe02cbc9a950b4995e04dc3aa5db988b9",
+    "SRC/LEAN/PROOF/Resources.lean": "f2bfc56ba440bcf7e08d3b15431684be680e53a39e1b61ad8a30786a5da60056",
+    "SRC/LEAN/PROOF/SaveSafety.lean": "33b0ee2f5c3e56e5fa124a7b2228661699e98d2e2a00fe0f8391fe8cccca638f",
+    "SRC/LEAN/SPEC/All.lean": "8f643488a087590050657e04dcaec39ae97c691069499d246926acfc8391827c",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/All.lean": "dbb33702169644f572cac649c8ef6a89b88bdffbab31e4784a38c550a43d5f60",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Definitions.lean": "fdd1f67589c40aaac8dbbafecf0d533afceaced26e24eb9c1b9f0dfc2b464270",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Editing.lean": "83582ea5f5c57a6fd9e8be9aaba638ced9a8a0e82188edb60f5e524bc5a21d6e",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Encoding.lean": "4d745d84254350560d5224107cda5357bfeaf251502e814db355e08c77619539",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/FileIntegrity.lean": "27d68aff445d91dca630aeec96ba50fe6bdb0b54fa1cca868961686f5f762b4c",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/FilePrivacy.lean": "b1fc315b89f90ba7831900f0dcf54e959cd57f3427fcf92eff45bfc43c37ca9a",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Navigation.lean": "0f7d52d22f662ffe6189b6fbf4fd11ae7b3846539eb9f9ec85753e1e829de32d",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy.lean": "6317d6bae9c3e118a192ae6ba9d67dbd997702a17c2692aefb395a390b4b4760",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Resources.lean": "72db2ee789aa3aa3f5c17e805a74153ddfa2b2fc6e03366e4890bc4807f6aa5e",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/SaveSafety.lean": "db0f01796a5a1733f4f8f6ba70a15dab3a12ee097d1442676dbea0dd1d44bfdb",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/All.lean": "18655a8e8171533ebf2d7079462b7c3684e795ec9f162d2f1ab0dcedb7125ad8",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Editing.lean": "be3fd84f6d1f6e5a7a675e7374582ea7e3bb66c5d49522b2ed1dfb8d5945c396",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Encoding.lean": "ef10872d6865a4808a453d240bc93f84f35ba104783e77a31759073a076cae29",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/FileIntegrity.lean": "efd5a297058b05bd75e2953f7ca33e6221f26c2908a7d8902b75dcf651a592b1",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/FilePrivacy.lean": "58ed90a04f9bd29a8b94f5d5b71bee28663da8080440f84060f691c3993d1604",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Navigation.lean": "11b6f2b4f29ed762252250e4694dcc0c70782ad91d697bfe90ee99c109567e18",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy.lean": "3e212b08ca7454215c0946a5aa56d4766672cf77194457468a7f6cc0d1a52e45",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Resources.lean": "04e67705cec54b645857a6ceaef51867e859162a9493eeec2e8864b325d4d240",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/SaveSafety.lean": "2be5c9869483d904165ed073a6f4a3fd81d967b13ce4fdfb53d7a6d67b0131fc",
     "SRC/LEAN/lakefile.toml": "a6a2fe83609fb3545f7b8859130a0d7826e25907825ccd315bbf7e8deb5b0061",
     "SRC/LEAN/lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47",
     "SRC/NATIVE/bridge.c": "1aab6a8010f1d9cf9ac44501117625fa875641ea90544c57aac3d2b232dc84f3",

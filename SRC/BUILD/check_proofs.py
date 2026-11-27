@@ -33,9 +33,17 @@ def inspect_layers():
                 assert not dependency.startswith('PROOF.'), (module, dependency)
         if layer == 'SPEC':
             assert not re.search(r'^(?:private\s+)?(?:theorem|axiom)\b', source, re.M), module
+            declarations = re.findall(r'^def (\w+)\b', source, re.M)
+            if declarations:
+                assert len(relative.parts) == 3 and relative.parts[1] in {
+                    'SPECS_FOR_HUMANS', 'SECONDARY_SPECS'}, (module, 'specification folder')
+                marker = ('PRIMARY SPEC' if relative.parts[1] == 'SPECS_FOR_HUMANS'
+                          else 'SECONDARY SPEC')
+                for name in declarations:
+                    assert re.search(r'/--' + marker + r'\n(?:(?!-/).)*-/\s*\ndef '
+                                     + name + r'\b', source, re.S), (module, name, marker)
             for name in re.findall(r'^def (\w+) : Prop :=', source, re.M):
                 assert name not in specs, name
-                assert re.search(r'/--(?:(?!-/).)*-/\s*\ndef ' + name + r' : Prop :=', source, re.S), name
                 specs[name] = module
         if layer == 'PROOF':
             for name, stated_spec in re.findall(r'^theorem (\w+) : LeanEditSpec\.(\w+) :=', source, re.M):
@@ -98,10 +106,14 @@ def main():
     dependencies += [SOURCE / p for p in ['NATIVE/bridge.c', 'TCL/resource_guard.tcl', 'TCL/resource_guard_tests.tcl', 'LEAN/lakefile.toml', 'LEAN/lean-toolchain']]
     evidence = {
         'toolchain': version, 'specification_count': len(specs), 'theorem_count': len(proofs),
+        'primary_specification_count': sum('.SPECS_FOR_HUMANS.' in m for m in specs.values()),
+        'secondary_specification_count': sum('.SECONDARY_SPECS.' in m for m in specs.values()),
         'theorems': sorted(proofs), 'axioms': sorted(permitted),
         'layers_checked': ['CODE imports neither SPEC nor PROOF', 'SPEC imports no PROOF',
-                           'each stated specification has its named proof'],
-        'specifications': {name: {'statement': specs[name], 'proof': proofs[name]} for name in specs},
+                           'each stated specification has its named proof',
+                           'primary and secondary descriptions match their folders'],
+        'specifications': {name: {'statement': specs[name], 'proof': proofs[name],
+                                  'kind': 'primary' if '.SPECS_FOR_HUMANS.' in specs[name] else 'secondary'} for name in specs},
         'sha256': {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in sorted(dependencies)}}
     (ROOT / 'verification.json').write_text(json.dumps(evidence, indent=2) + '\n')

@@ -1,5 +1,11 @@
 LeanEdit 1.3.0 — stronger save and privacy guarantees (27 NOVEMBER 2026)
 
+SPECIFICATION CATALOGUE
+SRC/LEAN/SPEC/SPECS_FOR_HUMANS has 43 user-facing promises, each marked
+/--PRIMARY SPEC. SECONDARY_SPECS has 35 internal supporting statements marked
+/--SECONDARY SPEC, plus four shared vocabulary definitions. All 78 declarations
+are unchanged; proof code remains in PROOF. The checker enforces this split.
+
 Open dist/LeanEdit-1.3.0/LeanEdit.app. The manual has full scope and assumptions.
 152 native assertions, 9 build-guard tests and 78 specification/proof checks pass.
 Successful Save now rejects lossy encoding before writing. If the saved bytes

@@ -1,4 +1,5 @@
-import SPEC.Privacy
+import SPEC.SPECS_FOR_HUMANS.Privacy
+import SPEC.SECONDARY_SPECS.Privacy
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 

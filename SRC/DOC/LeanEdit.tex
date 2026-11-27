@@ -514,6 +514,17 @@ with a fresh import path. Implementation type invariants remain in CODE; Lean
 erases their proof terms. The prior build also excluded its separate proof file,
 so this refactor does not claim a measured reduction in binary size.
 
+\textbf{Primary promises versus supporting statements.} Within SPEC,
+\path{SPECS_FOR_HUMANS/} contains 43 user-facing specifications. Each description
+immediately preceding its declaration begins with \code{/--PRIMARY SPEC}.
+\path{SECONDARY_SPECS/} contains 35 supporting specifications, marked
+\code{/--SECONDARY SPEC}, plus four shared vocabulary definitions. For example,
+whole-document indentation recovery is primary; its single-line lemmas are
+secondary. A primary promise stays primary even when it helps prove another
+promise. All 78 declarations are preserved exactly, and all proof code stays in
+PROOF. The checker enforces matching folders and markers and records the
+classification in \code{verification.json}.
+
 The specification catalogue is grouped by importance: file recovery, save safety,
 Local-mode privacy, file-write privacy, resource limits, encoding, editing and navigation. Each group
 and every one of its 78 statements has a short English explanation in the Lean
@@ -523,11 +534,12 @@ machine-wide privacy remain open goals rather than new claimed guarantees.
 
 The audit module \code{SRC/LEAN/PROOF/All.lean} imports the grouped proofs,
 which prove the named propositions in \code{SRC/LEAN/SPEC/}. The statements
-import the real application in \code{SRC/LEAN/CODE/LeanEdit.lean}. There are \textbf{78 public universal theorems}: the original 51 and 27 additions
+import the real application in \code{SRC/LEAN/CODE/LeanEdit.lean}. There are \textbf{78 named universal theorems} (43 primary promises and 35 supporting statements): the original 51 and 27 additions
 covering successful saves, private clipboard routes, write permissions and
 preferences. Private supporting lemmas are excluded from this count. Every
 previous theorem was rechecked after these changes.
 
+\Needspace{10\baselineskip}
 \subsubsection*{1. Exact byte preservation}
 \begin{samepage}
 \begin{lstlisting}
@@ -786,7 +798,7 @@ revision; subsequent work on this document should deliver a newly compiled PDF
 alongside the updated source.
 
 \textbf{Evidence for this edition.} The current native suite reported 152 passes;
-the 61 baseline assertions are catalogued above. The checker accepted 78 public
+the 61 baseline assertions are catalogued above. The checker accepted 78 named
 universal theorems. The application source digest is:
 {\small\begin{quote}\path{8b4310f3244dd49315dcf3aadbf2b826da3f2830336bce39c8be2a41046e20cf}\end{quote}}
 The full audit, proof digest and exact toolchain version are in

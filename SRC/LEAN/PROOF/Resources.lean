@@ -1,4 +1,5 @@
-import SPEC.Resources
+import SPEC.SPECS_FOR_HUMANS.Resources
+import SPEC.SECONDARY_SPECS.Resources
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 

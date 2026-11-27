@@ -1,4 +1,5 @@
-import SPEC.FileIntegrity
+import SPEC.SPECS_FOR_HUMANS.FileIntegrity
+import SPEC.SECONDARY_SPECS.FileIntegrity
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 

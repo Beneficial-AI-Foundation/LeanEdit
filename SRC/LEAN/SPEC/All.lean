@@ -1,10 +1,4 @@
-import SPEC.FileIntegrity
-import SPEC.SaveSafety
-import SPEC.Privacy
-import SPEC.FilePrivacy
-import SPEC.Resources
-import SPEC.Encoding
-import SPEC.Editing
-import SPEC.Navigation
+import SPEC.SPECS_FOR_HUMANS.All
+import SPEC.SECONDARY_SPECS.All
 
-/-! The ordered specification catalogue. This layer imports no project proof modules. -/
+/-! Complete specification inventory: user promises and supporting statements. -/
