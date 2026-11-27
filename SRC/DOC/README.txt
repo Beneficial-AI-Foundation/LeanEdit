@@ -1,15 +1,21 @@
-LeanEdit 1.2.1 — the NEdit-style editor rewritten in Lean
+LeanEdit 1.2.2 — the NEdit-style editor rewritten in Lean
 ======================================================
 
-Open ../dist/LeanEdit-1.2.1/LeanEdit.app and use its adjacent ZIP and launchers.
-The default ../dist/LeanEdit.app remains the previous release in this session.
+Open dist/LeanEdit-1.2.2/LeanEdit.app and use its adjacent ZIP and launchers.
+The default dist/LeanEdit.app remains the previous release in this session.
 This build is for Apple silicon and macOS 14 or later. Python, Lean, Homebrew,
 and an internet connection are not required to RUN the packaged app.
 Historical records and unrelated LeanCalc artifacts are retained in ../archive/.
 
+CHANGES IN 1.2.2 (27 NOVEMBER 2026)
+
+All source files are under SRC/. Lean implementation, statements and proofs
+are in SRC/LEAN/CODE, SPEC and PROOF, with separate Lake libraries.
+Every one of the 51 specifications has an English description and a proof.
+
 CHANGES IN 1.2.1 (27 NOVEMBER 2026)
 
-The canonical source folder is leanedit/ and build state is .leanedit-build/.
+The canonical source folder is SRC/ and build state is .leanedit-build/.
 Repository: https://github.com/metegmark/LeanEdit
 
 CHANGES IN 1.2.0 (25 NOVEMBER 2026)
@@ -45,7 +51,7 @@ IMPLEMENTATION
 
 LeanEdit.lean contains the document model, file-change checks, editing and
 search commands, menus and keyboard bindings, split panes, bookmarks, ctags,
-macros, asynchronous shell jobs, and tests. Lean generates generated/LeanEdit.c;
+macros, asynchronous shell jobs, and tests. Lean generates .leanedit-build/native/LeanEdit.c;
 leanc compiles that C and links it into the native executable.
 
 bridge.c is a small handwritten bridge for Tcl/Tk widgets, callbacks, Unicode
@@ -99,7 +105,7 @@ protects both windowless stale instances and healthy editors with unsaved work.
 The check is not an OS-wide lock; do not launch the target during a rebuild.
 
 In restricted sessions where process inspection is unavailable:
-  python3 leanedit/build.py --stage-only
+  python3 SRC/BUILD/build.py --stage-only
 This creates a new dist/LeanEdit-Graphite-<unique>/ release with the app,
 ZIP and both launchers, without replacing the existing app. The latest release
 path is recorded in .leanedit-build/last-staged-release.txt. Use --icon PATH
@@ -116,7 +122,7 @@ for ordinary text, whitespace, quotes, brackets, Unicode, shortcut modifiers,
 and command-like strings. Real key-event checks were also added to the GUI suite.
 
 Quit any older running LeanEdit instance, saving work first, and relaunch
-using ../dist/Diagnose LeanEdit.command. The user confirmed that this launch
+using dist/Diagnose LeanEdit.command. The user confirmed that this launch
 path opens the editor. The later stale-instance diagnosis above supersedes the
 earlier uncertainty about Finder activation.
 
@@ -126,9 +132,9 @@ At the time of 1.0.2, the user reported a macOS "not responding" popup after
 the main-thread fix. The supplied November 17 investigation later traced those
 retests to the stale 1.0 instance. Native tests alone do not verify Finder launch.
 
-From Finder, double-click ../dist/Diagnose LeanEdit.command. This starts the
+From Finder, double-click dist/Diagnose LeanEdit.command. This starts the
 exact bundled executable directly, opens a Terminal window, and captures its
-startup stages and errors in ../dist/LeanEdit-startup.log. It does not stop
+startup stages and errors in dist/LeanEdit-startup.log. It does not stop
 any existing editor instance. Close a working editor normally to end the
 launcher. The diagnostics are disabled for ordinary launches; only startup
 command names, not document contents or command arguments, are traced.
@@ -155,7 +161,7 @@ BUILD (from the parent project directory)
 
 This rebuilds the app, runs native and build-guard tests, checks all 51 Lean
 theorems, and compiles LeanEdit.pdf and answers.pdf. For only the app, use
-python3 leanedit/build.py. In restricted sessions, use
+python3 SRC/BUILD/build.py. In restricted sessions, use
 python3 rebuild.py --stage-only to create a separate release.
 
 Build prerequisites: Lean 4.35.0-rc3, Python 3 with Pillow, Apple Command Line
@@ -169,8 +175,8 @@ licenses are included in vendor/. No network downloads occur during the build.
 
 The essential compilation steps are:
 
-  lean -c leanedit/generated/LeanEdit.c leanedit/LeanEdit.lean
-  leanc -O2 ... leanedit/generated/LeanEdit.c leanedit/bridge.c ...
+  lean -c .leanedit-build/native/LeanEdit.c SRC/LEAN/CODE/LeanEdit.lean
+  leanc -O2 ... .leanedit-build/native/LeanEdit.c SRC/NATIVE/bridge.c ...
 
 build.py supplies the include/library paths and SDK flags, packages the Tcl/Tk
 runtime, runs native tests, signs the bundle locally and creates the ZIP.
@@ -214,5 +220,5 @@ Tcl headers: https://github.com/tcltk/tcl/tree/core-9-0-4/generic
 Tk runtime: https://github.com/tcltk/tk/tree/core-9-0-4
 
 BUILD GUARD TESTS
-  python3 -m unittest discover -s leanedit -p test_build_support.py
+  python3 -m unittest discover -s SRC/BUILD -p test_build_support.py
 Nine process-guard tests are separate from the 108 native application tests.

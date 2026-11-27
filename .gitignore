@@ -11,7 +11,7 @@ leanedit_notes.txt
 /archive/
 /output/
 /vendor/tcltk-9.0.4/
-/leanedit/generated/
+/SRC/LEAN/.lake/
 *.log
 *.olean
 *.ilean
@@ -24,3 +24,5 @@ leanedit_notes.txt
 
 /answers.tex
 /answers.pdf
+
+/SRC/DOC/answers.tex

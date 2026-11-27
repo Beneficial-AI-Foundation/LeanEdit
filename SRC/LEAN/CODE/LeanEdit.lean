@@ -844,7 +844,7 @@ def shortcuts : Array (String × Array String) := #[
 
 -- Tk's %A substitution quotes a command argument, not an expression operand.
 -- Receive it in a procedure first so expr sees a variable instead of raw text.
-def resourceGuardScript : String := include_str "resource_guard.tcl"
+def resourceGuardScript : String := include_str "../../TCL/resource_guard.tcl"
 
 def initializePolicy : IO Unit := do
   script resourceGuardScript
@@ -1281,7 +1281,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
     let help := join (shortcuts.toList.map fun (key,values) => key++"    "++values[0]!)
     let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\nControl shortcuts also have Command aliases on macOS.\n\n"++help}
     cmd #["wm","title",target,"Keyboard Shortcuts — LeanEdit"]
-  | "about" => alert id "About LeanEdit" "LeanEdit 1.2.1\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native ARM64 with leanc.\nTcl/Tk supplies the desktop widgets."
+  | "about" => alert id "About LeanEdit" "LeanEdit 1.2.2\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native ARM64 with leanc.\nTcl/Tk supplies the desktop widgets."
   | _ => throw <| IO.userError ("Unknown editor action: "++action)
 
 initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
@@ -1378,7 +1378,7 @@ def selfTests : IO Unit := do
   check "Tcl budget counts UTF-8 bytes, including NUL" ((← tk #["::leanedit::byteLength","α😀\u0000"]) == "7")
   check "dialog input limit rejects oversize values" (!(truth (← tk #["::leanedit::entryAllowed",String.ofList (List.replicate 65537 'x')])))
 
-  for name in ← words (← tkEval (include_str "resource_guard_tests.tcl")) do check name true
+  for name in ← words (← tkEval (include_str "../../TCL/resource_guard_tests.tcl")) do check name true
   expectFailure "Tcl errors cross FFI safely" (cmd #["not_an_editor_command"])
   check "nested delimiter forward" (delimiter "a(b(c)d)e" 1 == some 7)
   check "nested delimiter backward" (delimiter "a(b(c)d)e" 7 == some 1)
@@ -1646,9 +1646,9 @@ def sizeBenchmark : IO Unit := do
 
 def main (args : List String) : IO UInt32 := do
   if args.contains "--help" then
-    IO.println "LeanEdit 1.2.1 — native Lean text editor\nUsage: LeanEdit [UTF-8 files…]\n       LeanEdit --self-test\n       LeanEdit --gui-self-test\n       LeanEdit --size-benchmark"
+    IO.println "LeanEdit 1.2.2 — native Lean text editor\nUsage: LeanEdit [UTF-8 files…]\n       LeanEdit --self-test\n       LeanEdit --gui-self-test\n       LeanEdit --size-benchmark"
     return 0
-  if args.contains "--version" then IO.println "LeanEdit 1.2.1 (Lean 4.35.0-rc3 → C → ARM64; Tcl/Tk 9.0.4)"; return 0
+  if args.contains "--version" then IO.println "LeanEdit 1.2.2 (Lean 4.35.0-rc3 → C → ARM64; Tcl/Tk 9.0.4)"; return 0
   if args.contains "--size-benchmark" then sizeBenchmark; return 0
   if args.contains "--self-test" then selfTests; return 0
   if args.contains "--gui-self-test" then guiTests; return 0

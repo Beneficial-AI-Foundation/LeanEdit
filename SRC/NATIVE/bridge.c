@@ -52,7 +52,7 @@ __attribute__((constructor)) static void editor_configure_main_thread(void) {
         diagnostic_stream = fdopen(dup(STDERR_FILENO), "w");
         if (!diagnostic_stream) { diagnostics = 0; tracing_startup = 0; }
     }
-    trace_startup("native executable entered (diagnostic build 1.2.1)");
+    trace_startup("native executable entered (diagnostic build 1.2.2)");
 }
 lean_object *editor_is_main_thread(void) {
     return lean_io_result_mk_ok(lean_box(pthread_main_np() != 0));
@@ -97,7 +97,7 @@ lean_object *editor_tk_init(uint8_t gui) {
             *slash = 0;
             if (gui) {
                 start_finder_diagnostics(resolved);
-                trace_startup("native GUI startup: LeanEdit 1.2.1");
+                trace_startup("native GUI startup: LeanEdit 1.2.2");
             }
             snprintf(library,sizeof(library),"%s/../Resources/tcl9.0",resolved);
             if (access(library,R_OK)==0) setenv("TCL_LIBRARY",library,1);

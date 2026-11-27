@@ -6,13 +6,13 @@ import shutil
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     temporary = ROOT/'tmp/build'
     temporary.mkdir(parents=True, exist_ok=True)
     os.environ['TMPDIR'] = str(temporary)
-    subprocess.run([sys.executable, str(ROOT/'leanedit/check_proofs.py')], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, str(ROOT/'SRC/BUILD/check_proofs.py')], cwd=ROOT, check=True)
     latexmk = shutil.which('latexmk') or '/Library/TeX/texbin/latexmk'
     output = ROOT/'tmp/pdfs/leanedit-latex'
     output.mkdir(parents=True, exist_ok=True)

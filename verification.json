@@ -1,0 +1,299 @@
+{
+  "toolchain": "Lean (version 4.35.0-rc3, arm64-apple-darwin24.6.0, commit 470d5ce1400764999581fd26d5d72b00d990b0f4, Release)",
+  "specification_count": 51,
+  "theorem_count": 51,
+  "theorems": [
+    "absent_document_is_empty",
+    "admitted_file_is_local",
+    "admitted_file_regular",
+    "admitted_file_size",
+    "admitted_iff",
+    "admitted_sum_bounds",
+    "bounded_append_content",
+    "bounded_append_rejects",
+    "bounded_append_size",
+    "budget_accepts",
+    "budget_rejects_without_effects",
+    "changed_bom_encoding",
+    "changed_bom_prefix",
+    "changed_bom_size",
+    "changed_no_bom_encoding",
+    "conflict_iff",
+    "decode_records_original",
+    "deleted_file_conflicts",
+    "explicit_overwrite_allowed",
+    "indent_line_roundtrip",
+    "indent_line_zero",
+    "indent_roundtrip",
+    "indent_zero",
+    "invalid_utf8_rejected",
+    "loaded_unchanged_bytes",
+    "local_export_rejected",
+    "local_print_rejected",
+    "local_shell_rejected",
+    "native_file_policy_connection",
+    "new_file_allowed",
+    "oversized_file_rejected",
+    "rejected_save_is_error",
+    "remote_file_rejected",
+    "same_path_conflict_iff",
+    "saveDocument_decomposition",
+    "save_as_existing_conflicts",
+    "slice_bounded",
+    "slice_length",
+    "slice_no_growth",
+    "slice_reversed_empty",
+    "special_file_rejected",
+    "successful_decode_io",
+    "unchanged_bytes",
+    "unchanged_reload",
+    "unchanged_reload_io",
+    "unchanged_without_original",
+    "unrestricted_export",
+    "utf8_roundtrip",
+    "word_backward_bounds",
+    "word_forward_bounds",
+    "word_navigation_bounded"
+  ],
+  "axioms": [
+    "Classical.choice",
+    "Quot.sound",
+    "propext"
+  ],
+  "layers_checked": [
+    "CODE imports neither SPEC nor PROOF",
+    "SPEC imports no PROOF",
+    "each stated specification has its named proof"
+  ],
+  "specifications": {
+    "indent_roundtrip": {
+      "statement": "SPEC.Editing",
+      "proof": "PROOF.Editing"
+    },
+    "indent_zero": {
+      "statement": "SPEC.Editing",
+      "proof": "PROOF.Editing"
+    },
+    "indent_line_roundtrip": {
+      "statement": "SPEC.Editing",
+      "proof": "PROOF.Editing"
+    },
+    "indent_line_zero": {
+      "statement": "SPEC.Editing",
+      "proof": "PROOF.Editing"
+    },
+    "changed_bom_encoding": {
+      "statement": "SPEC.Encoding",
+      "proof": "PROOF.Encoding"
+    },
+    "changed_no_bom_encoding": {
+      "statement": "SPEC.Encoding",
+      "proof": "PROOF.Encoding"
+    },
+    "changed_bom_prefix": {
+      "statement": "SPEC.Encoding",
+      "proof": "PROOF.Encoding"
+    },
+    "changed_bom_size": {
+      "statement": "SPEC.Encoding",
+      "proof": "PROOF.Encoding"
+    },
+    "loaded_unchanged_bytes": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "unchanged_reload": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "unchanged_reload_io": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "decode_records_original": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "successful_decode_io": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "unchanged_bytes": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "unchanged_without_original": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "utf8_roundtrip": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "invalid_utf8_rejected": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "absent_document_is_empty": {
+      "statement": "SPEC.FileIntegrity",
+      "proof": "PROOF.FileIntegrity"
+    },
+    "word_navigation_bounded": {
+      "statement": "SPEC.Navigation",
+      "proof": "PROOF.Navigation"
+    },
+    "word_forward_bounds": {
+      "statement": "SPEC.Navigation",
+      "proof": "PROOF.Navigation"
+    },
+    "word_backward_bounds": {
+      "statement": "SPEC.Navigation",
+      "proof": "PROOF.Navigation"
+    },
+    "slice_length": {
+      "statement": "SPEC.Navigation",
+      "proof": "PROOF.Navigation"
+    },
+    "slice_bounded": {
+      "statement": "SPEC.Navigation",
+      "proof": "PROOF.Navigation"
+    },
+    "slice_no_growth": {
+      "statement": "SPEC.Navigation",
+      "proof": "PROOF.Navigation"
+    },
+    "slice_reversed_empty": {
+      "statement": "SPEC.Navigation",
+      "proof": "PROOF.Navigation"
+    },
+    "local_shell_rejected": {
+      "statement": "SPEC.Privacy",
+      "proof": "PROOF.Privacy"
+    },
+    "local_print_rejected": {
+      "statement": "SPEC.Privacy",
+      "proof": "PROOF.Privacy"
+    },
+    "remote_file_rejected": {
+      "statement": "SPEC.Privacy",
+      "proof": "PROOF.Privacy"
+    },
+    "admitted_file_is_local": {
+      "statement": "SPEC.Privacy",
+      "proof": "PROOF.Privacy"
+    },
+    "local_export_rejected": {
+      "statement": "SPEC.Privacy",
+      "proof": "PROOF.Privacy"
+    },
+    "unrestricted_export": {
+      "statement": "SPEC.Privacy",
+      "proof": "PROOF.Privacy"
+    },
+    "budget_rejects_without_effects": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "oversized_file_rejected": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "special_file_rejected": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "native_file_policy_connection": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "admitted_file_size": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "admitted_file_regular": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "bounded_append_rejects": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "bounded_append_content": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "bounded_append_size": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "admitted_iff": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "admitted_sum_bounds": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "budget_accepts": {
+      "statement": "SPEC.Resources",
+      "proof": "PROOF.Resources"
+    },
+    "saveDocument_decomposition": {
+      "statement": "SPEC.SaveSafety",
+      "proof": "PROOF.SaveSafety"
+    },
+    "rejected_save_is_error": {
+      "statement": "SPEC.SaveSafety",
+      "proof": "PROOF.SaveSafety"
+    },
+    "conflict_iff": {
+      "statement": "SPEC.SaveSafety",
+      "proof": "PROOF.SaveSafety"
+    },
+    "same_path_conflict_iff": {
+      "statement": "SPEC.SaveSafety",
+      "proof": "PROOF.SaveSafety"
+    },
+    "save_as_existing_conflicts": {
+      "statement": "SPEC.SaveSafety",
+      "proof": "PROOF.SaveSafety"
+    },
+    "deleted_file_conflicts": {
+      "statement": "SPEC.SaveSafety",
+      "proof": "PROOF.SaveSafety"
+    },
+    "new_file_allowed": {
+      "statement": "SPEC.SaveSafety",
+      "proof": "PROOF.SaveSafety"
+    },
+    "explicit_overwrite_allowed": {
+      "statement": "SPEC.SaveSafety",
+      "proof": "PROOF.SaveSafety"
+    }
+  },
+  "sha256": {
+    "SRC/LEAN/CODE/LeanEdit.lean": "5e256202ceeb9f4fe5866780a91336ec11916fcdb39fda797765d03860761201",
+    "SRC/LEAN/PROOF/All.lean": "0274b4c36517df95fa2970c353d9080cfd6882231dfb1f2399acc656475cdc0e",
+    "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
+    "SRC/LEAN/PROOF/Editing.lean": "7ddd37d6a175646fc5c7b5769c27322fe8f658e8f52fcca1bad3390fc7d2dd09",
+    "SRC/LEAN/PROOF/Encoding.lean": "452bbcd2d94a06afe00bf9616145bd59fd83c40b77726a177c96b4aa33e92659",
+    "SRC/LEAN/PROOF/FileIntegrity.lean": "dd04860a99ac35f2ebc755933214e9d657cec80bdee613e791f9d37a81e4ba1c",
+    "SRC/LEAN/PROOF/Navigation.lean": "7fed4d5a777bce2179a8c9f8b08db9cf7798fb7beeada35cb9a8f432f8479de8",
+    "SRC/LEAN/PROOF/Privacy.lean": "936344fcbbc3db51fd0a6e6b012d027d311fd2fc0c38f14eff5b34a27269df64",
+    "SRC/LEAN/PROOF/Resources.lean": "84adc73a42fb409aa4bde5e9fad323490b8ff09abfd9e43d6d9003e026bb766b",
+    "SRC/LEAN/PROOF/SaveSafety.lean": "eeabbeaeb7105c93f027998790b2f8bc9b6f2ed1705735478ddd750f1f683974",
+    "SRC/LEAN/SPEC/All.lean": "0e83d2ca8d34f1ed95f8df3290a3d53856da0a693687d08e630e7f1628500b47",
+    "SRC/LEAN/SPEC/Editing.lean": "2fe98db5bdc71a72ac42daad7aff9726169d91c906b9e4ebf8d038294f8fb1e1",
+    "SRC/LEAN/SPEC/Encoding.lean": "9f1c81647f776fedc9ee1c9c028918f1694a134ecb92b2363ed9161014116df6",
+    "SRC/LEAN/SPEC/FileIntegrity.lean": "b6080ac7036d1be4d1e1ebafe2cf8e5a51540a231f395f95411eb18843a071c2",
+    "SRC/LEAN/SPEC/Navigation.lean": "71dfc0ba340e351bc14a348a7b7a1085d3df0ed8fa4a2a879093a7a8ea07927e",
+    "SRC/LEAN/SPEC/Privacy.lean": "65b24fd2bc635b7f267c13d47ba881981f8af09c7066ae33b7e34b2acd869894",
+    "SRC/LEAN/SPEC/Resources.lean": "3816d44d3c890c912aa12261b1a1a2fca1006d8a634e465f8962be30425e6e73",
+    "SRC/LEAN/SPEC/SaveSafety.lean": "00feb4c9d39b7006178d66ca6713d2e4c6680ccc16fa623b8f6178f5d4bfddfe",
+    "SRC/LEAN/lakefile.toml": "ca81585c5701ac41785d546998baae7e2056e15c2239aafaae3a9733c14c64b4",
+    "SRC/LEAN/lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47",
+    "SRC/NATIVE/bridge.c": "a1b7b62a59148992445d6359136ec9a90a32202620763e0e2d1a1be579031c4c",
+    "SRC/TCL/resource_guard.tcl": "5f8bcaec02dba5ec23967f75998b2a86979d5c785293a0118fc7d4f6b99d2864",
+    "SRC/TCL/resource_guard_tests.tcl": "21ea6f611201bc54949b76ee325ff9e3c5564b8e65248b033050303a7fc09a0f"
+  }
+}

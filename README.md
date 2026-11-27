@@ -2,7 +2,7 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **1.2.1**.
+native desktop widgets. The current version is **1.2.2**.
 
 Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
 Read the [user guide and verification report](LeanEdit.pdf), especially
@@ -20,23 +20,49 @@ Local mode is an application policy. Other programs and cloud-sync services
 remain outside it. Resource limits reject oversized requests but do not reserve
 RAM or establish whole-application crash freedom.
 
-## Source layout
+## Source layout and dependency layers
 
-| Path | Contents |
+All project source lives under `SRC/`. Lean files are confined to the three
+subdirectories of `SRC/LEAN/` below. Root build commands and manual sources are
+convenience symlinks; their real files are in `SRC/BUILD/` and `SRC/DOC/`.
+Generated files, external runtime dependencies and preserved history are separate.
+
+| Path | Contents and allowed dependencies |
 | --- | --- |
-| `leanedit/LeanEdit.lean` | Application logic |
-| `leanedit/LeanEditProofs.lean` | Formal proofs importing the application |
-| `leanedit/bridge.c` | Native macOS/Tcl/Tk bridge and bounded file IO |
-| `leanedit/resource_guard.tcl` | Clipboard and text-widget admission policy |
-| `leanedit/verification.json` | Theorem inventory and verified source hashes |
-| `leanedit/assets/` | Application icon source |
-| `vendor/` | Runtime dependency instructions and checksum manifest |
-| `LeanEdit.tex`, `LeanEdit.pdf` | Manual source and rendered manual |
-| `rebuild.py` | Complete build and verification workflow |
+| `SRC/LEAN/CODE/` | Implementation; imports neither SPEC nor PROOF |
+| `SRC/LEAN/SPEC/` | 51 named propositions and specification helpers; imports CODE |
+| `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
+| `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
+| `SRC/TCL/` | Widget/clipboard policy and its tests |
+| `SRC/BUILD/` | Build, verification and test scripts |
+| `SRC/LAUNCH/`, `SRC/ASSETS/` | Launchers and icon source |
+| `SRC/DOC/` | Manual source and supplementary documentation |
+| `verification.json` | Specification-to-proof inventory and source fingerprints |
 
-Generated apps belong in `dist/`; build state in `.leanedit-build/`; temporary
-files in `tmp/`; generated C in `leanedit/generated/`. These are excluded from Git.
-Private conversation records and historical workspace archives are not published.
+Start with [the ordered specification catalogue](SRC/LEAN/SPEC/README.md).
+Every specification has a brief English description. Groups lead with file
+recovery and save safety, then privacy, resources, encoding, editing and navigation.
+Broader unproved goals remain in manual Section 3.2 rather than being presented
+as proved specifications.
+
+Three Lake libraries enforce the intended separation:
+
+```sh
+cd SRC/LEAN
+lake build LeanEditCode    # default target: implementation only
+lake build LeanEditSpec    # statements, without project proofs
+lake build LeanEditProof   # all proof modules and the axiom audit
+```
+
+The native app builder compiles only `CODE/LeanEdit.lean` and the C bridge. It
+never links SPEC or PROOF. Proofs intrinsic to implementation data types (such
+as the bounded buffer invariant) stay with those types and are erased by Lean.
+No binary-size reduction is claimed: the earlier builder also excluded the
+separate proof file.
+
+Generated apps belong in `dist/`; build state and generated C in
+`.leanedit-build/`; temporary files in `tmp/`. These are excluded from Git,
+as are Lake build artifacts, private conversation records and historical archives.
 
 ## Build and verify
 
@@ -70,28 +96,30 @@ python3 rebuild.py --stage-only
 The new release path is recorded in `.leanedit-build/last-staged-release.txt`.
 The normal output is `dist/LeanEdit.app`, with `Open LeanEdit.command`,
 `Diagnose LeanEdit.command` and `LeanEdit-AppleSilicon.zip` beside it.
-The prepared 1.2.1 workspace release is in `dist/LeanEdit-1.2.1/`; older apps
+The prepared 1.2.2 workspace release is in `dist/LeanEdit-1.2.2/`; older apps
 remain untouched when process inspection is unavailable.
 
 To override the runtime or toolchain for an app-only build:
 
 ```sh
-python3 leanedit/build.py --tk-bundle /path/to/runtime --toolchain /path/to/toolchain --stage-only
+python3 SRC/BUILD/build.py --tk-bundle /path/to/runtime --toolchain /path/to/toolchain --stage-only
 ```
 
 Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 1.2.1 passes **108 native assertions**, **9 process-guard tests** and
-**51 Lean theorem checks**, including all previously established results.
+Version 1.2.2 passes **108 native assertions**, **9 process-guard tests** and
+**51 specification/proof checks**, including all previously established results.
+The checker first compiles CODE alone, then SPEC with no proof artifacts, then
+checks that every named specification has its matching proof and permitted axioms.
 The proofs cover selected editor operations, not the complete native executable.
 They include unchanged-file codec round trips, save-conflict rejection, UTF-8,
 indentation round trips, navigation bounds, Local-mode gates and bounded buffers.
 
 ```sh
-python3 leanedit/check_proofs.py
-python3 leanedit/build_document.py
+python3 SRC/BUILD/check_proofs.py
+python3 SRC/BUILD/build_document.py
 ```
 
 Desktop GUI validation remains outstanding in the restricted build session:
@@ -103,4 +131,4 @@ dist/LeanEdit.app/Contents/MacOS/LeanEdit --gui-self-test
 ```
 
 Lean, Tcl/Tk, GMP and libuv license notices are included in the application.
-Tcl/Tk notices and Tcl headers are also retained in `leanedit/vendor/`.
+Tcl/Tk notices and Tcl headers are also retained in `SRC/NATIVE/vendor/`.

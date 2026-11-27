@@ -1,4 +1,4 @@
-import LeanEdit
+import CODE.LeanEdit
 
 -- Evaluated examples, NOT universal theorems or proof premises.
 -- The former zero-indent counterexample is now a regression: returns tab + x.

@@ -10,8 +10,8 @@ import tempfile
 
 from build_support import create_icon, require_stopped
 
-ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / 'leanedit'
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / 'SRC'
 BUILD = ROOT / '.leanedit-build'
 APP = ROOT / 'dist/LeanEdit.app'
 VERSION = 'leanprover--lean4---v4.35.0-rc3'
@@ -28,7 +28,7 @@ def main():
     parser.add_argument('--toolchain', type=Path, default=Path.home() / '.elan/toolchains' / VERSION)
     parser.add_argument('--tk-bundle', type=Path, default=ROOT / 'vendor/tcltk-9.0.4')
     parser.add_argument('--gui-test', action='store_true')
-    parser.add_argument('--icon', type=Path, default=SOURCE / 'assets/4-graphite.png')
+    parser.add_argument('--icon', type=Path, default=SOURCE / 'ASSETS/4-graphite.png')
     parser.add_argument('--stage-only', action='store_true',
                         help='Build into a new release folder without replacing the installed app.')
     options = parser.parse_args()
@@ -55,9 +55,9 @@ def main():
     else:
         release = ROOT / 'dist'
         require_stopped(APP)
-    generated = SOURCE / 'generated'
+    generated = BUILD / 'native'
     generated.mkdir(exist_ok=True)
-    run(toolchain / 'bin/lean', '-c', generated / 'LeanEdit.c', SOURCE / 'LeanEdit.lean')
+    run(toolchain / 'bin/lean', '-R', SOURCE / 'LEAN', '-c', generated / 'LeanEdit.c', SOURCE / 'LEAN/CODE/LeanEdit.lean')
     # Check again immediately before replacement; the user may have launched
     # an instance while Lean was compiling. Never infer "not running" on error.
     if not options.stage_only:
@@ -91,15 +91,15 @@ def main():
             (compat / name).unlink()
         shutil.copy2(dependency, compat / name)
     sdk = subprocess.check_output(['/usr/bin/xcrun', '--show-sdk-path'], text=True).strip()
-    run(toolchain / 'bin/leanc', '-O2', '-isysroot', sdk, '-I', SOURCE / 'vendor/tcl9.0.4', '-o', binaries / 'LeanEdit',
-        generated / 'LeanEdit.c', SOURCE / 'bridge.c', '-L', compat, '-L', toolchain / 'lib', '-L', libraries, '-ltcl9.0', '-ltcl9tk9.0',
+    run(toolchain / 'bin/leanc', '-O2', '-isysroot', sdk, '-I', SOURCE / 'NATIVE/vendor/tcl9.0.4', '-o', binaries / 'LeanEdit',
+        generated / 'LeanEdit.c', SOURCE / 'NATIVE/bridge.c', '-L', compat, '-L', toolchain / 'lib', '-L', libraries, '-ltcl9.0', '-ltcl9tk9.0',
         '-Wl,-rpath,@executable_path/../Frameworks')
     create_icon(options.icon, resources / 'LeanEdit-graphite.icns')
     info = {
         'CFBundleExecutable': 'LeanEdit', 'CFBundleName': 'LeanEdit',
         'CFBundleDisplayName': 'LeanEdit', 'CFBundleIdentifier': 'local.productivity.LeanEdit',
         'CFBundleInfoDictionaryVersion': '6.0',
-        'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': '1.2.1', 'CFBundleVersion': '8',
+        'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': '1.2.2', 'CFBundleVersion': '9',
         'CFBundleIconFile': 'LeanEdit-graphite.icns', 'LSMinimumSystemVersion': '14.0',
         'NSHighResolutionCapable': True,
         'CFBundleDocumentTypes': [{'CFBundleTypeName': 'UTF-8 Text', 'CFBundleTypeRole': 'Editor',
@@ -116,7 +116,7 @@ def main():
         for name in names:
             shutil.copy2(package_root / name, licenses / (package + '-' + name))
     for name in ('Tcl-license.terms', 'Tk-license.terms'):
-        shutil.copy2(SOURCE / 'vendor' / name, licenses / name)
+        shutil.copy2(SOURCE / 'NATIVE/vendor' / name, licenses / name)
     run(binaries / 'LeanEdit', '--self-test')
     if options.gui_test:
         run(binaries / 'LeanEdit', '--gui-self-test')
@@ -129,10 +129,10 @@ def main():
         zip_path.unlink()
     run('/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', APP, zip_path)
     diagnostic = release / 'Diagnose LeanEdit.command'
-    shutil.copy2(SOURCE / 'Diagnose LeanEdit.command', diagnostic)
+    shutil.copy2(SOURCE / 'LAUNCH/Diagnose LeanEdit.command', diagnostic)
     diagnostic.chmod(0o755)
     fresh = release / 'Open LeanEdit.command'
-    shutil.copy2(SOURCE / 'Open LeanEdit.command', fresh)
+    shutil.copy2(SOURCE / 'LAUNCH/Open LeanEdit.command', fresh)
     fresh.chmod(0o755)
     if options.stage_only:
         (BUILD / 'last-staged-release.txt').write_text(str(release) + '\n')
