@@ -17,8 +17,8 @@ on GitHub. Unzip the download and open `LeanEdit.app`.
 Sign into GitHub with access to this private repository to download it.
 
 The app ZIP and checksum are in the **[RELEASES folder](RELEASES/)** shown in
-the repository file listing above. They are also attached to the
-[GitHub release page, under Assets](https://github.com/metegmark/LeanEdit/releases/tag/v1.3.0).
+the repository file listing above. This folder is the only place we publish app
+packages on GitHub.
 
 ## Features
 
