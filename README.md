@@ -10,12 +10,13 @@ Sections 3.2–3.6 for what is proved and what remains open.
 
 ## Download the Mac app
 
-**[Download LeanEdit 1.3.0 for Mac — Apple silicon](https://github.com/metegmark/LeanEdit/releases/download/v1.3.0/LeanEdit-AppleSilicon.zip)**
+**[LeanEdit 1.3.0 for Mac — Apple silicon](RELEASES/LeanEdit-AppleSilicon.zip)**
 
-Requires macOS 14 or later. Unzip the download and open `LeanEdit.app`.
+Requires macOS 14 or later. Open the ZIP link above and click **Download raw file**
+on GitHub. Unzip the download and open `LeanEdit.app`.
 Sign into GitHub with access to this private repository to download it.
 
-The app ZIP and checksum are in the **[DOWNLOADS folder](DOWNLOADS/)** shown in
+The app ZIP and checksum are in the **[RELEASES folder](RELEASES/)** shown in
 the repository file listing above. They are also attached to the
 [GitHub release page, under Assets](https://github.com/metegmark/LeanEdit/releases/tag/v1.3.0).
 
