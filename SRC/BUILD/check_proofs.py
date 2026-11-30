@@ -17,13 +17,14 @@ LEAN = Path(os.environ.get('LEANEDIT_LEAN', str(Path.home() / '.elan/toolchains/
 def inspect_layers():
     modules = {}
     specs, proofs = {}, {}
-    for path in sorted(LEAN_SOURCE.rglob('*.lean')):
+    # Sort by POSIX path text: Windows path objects compare case-insensitively.
+    for path in sorted(LEAN_SOURCE.rglob('*.lean'), key=lambda path: path.as_posix()):
         if '.lake' in path.parts:
             continue
         relative = path.relative_to(LEAN_SOURCE)
         assert relative.parts[0] in {'CODE', 'SPEC', 'PROOF'}, relative
         module = '.'.join(relative.with_suffix('').parts)
-        source = path.read_text()
+        source = path.read_text(encoding='utf-8')
         imports = re.findall(r'^import\s+(\S+)\s*$', source, re.M)
         layer = relative.parts[0]
         for dependency in imports:
@@ -71,6 +72,9 @@ def main():
             raise SystemExit(result.stdout + result.stderr)
         return result.stdout + result.stderr
     version = run('--version').strip()
+    # Proof checking is platform-independent; omit the host triple so macOS, Linux and
+    # Windows runs of the same toolchain produce an identical record.
+    toolchain = re.sub(r'^(Lean \(version [^,]+), [^,]+, (commit )', r'\1, \2', version)
     compiled, visiting, outputs = set(), set(), []
     def compile_module(name):
         if name in compiled:
@@ -105,7 +109,7 @@ def main():
     dependencies = [path for path, _ in modules.values()]
     dependencies += [SOURCE / p for p in ['NATIVE/bridge.c', 'TCL/resource_guard.tcl', 'TCL/resource_guard_tests.tcl', 'LEAN/lakefile.toml', 'LEAN/lean-toolchain']]
     evidence = {
-        'toolchain': version, 'specification_count': len(specs), 'theorem_count': len(proofs),
+        'toolchain': toolchain, 'specification_count': len(specs), 'theorem_count': len(proofs),
         'primary_specification_count': sum('.SPECS_FOR_HUMANS.' in m for m in specs.values()),
         'secondary_specification_count': sum('.SECONDARY_SPECS.' in m for m in specs.values()),
         'theorems': sorted(proofs), 'axioms': sorted(permitted),
@@ -114,10 +118,12 @@ def main():
                            'primary and secondary descriptions match their folders'],
         'specifications': {name: {'statement': specs[name], 'proof': proofs[name],
                                   'kind': 'primary' if '.SPECS_FOR_HUMANS.' in specs[name] else 'secondary'} for name in specs},
-        'sha256': {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
-                   for path in sorted(dependencies)}}
-    (ROOT / 'verification.json').write_text(json.dumps(evidence, indent=2) + '\n')
-    (cache / 'verification.log').write_text(version + '\n' + audit)
+        'sha256': {path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                   for path in sorted(dependencies, key=lambda path: path.as_posix())}}
+    # LF on every platform (Windows text mode would write CRLF), so all records compare equal.
+    with open(ROOT / 'verification.json', 'w', encoding='utf-8', newline='\n') as record:
+        record.write(json.dumps(evidence, indent=2) + '\n')
+    (cache / 'verification.log').write_text(version + '\n' + audit, encoding='utf-8')
     print(f'PASS: {len(specs)} specifications, {len(proofs)} universal theorems; standard-axiom audit passed.')
 
 

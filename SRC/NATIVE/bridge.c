@@ -1,18 +1,51 @@
-/* Thin Tcl/Tk + POSIX bridge. Editor behavior is in LeanEdit.lean.
-   Built against Lean 4.35.0-rc3's C ABI and Tcl/Tk 9.0.4. */
+/* Thin Tcl/Tk + POSIX/Win32 bridge. Editor behavior is in LeanEdit.lean.
+   Built against Lean 4.35.0-rc3's C ABI and Tcl/Tk 9.0.4, for macOS (Aqua),
+   Linux (X11) and Windows. */
+#ifdef __linux__
+#define _GNU_SOURCE   /* syscall, arc4random, O_DIRECTORY, fstatat with strict -std flags */
+#endif
 #include <lean/lean.h>
 #include <tcl.h>
 #include <sys/stat.h>
-#include <sys/mount.h>
-#include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <tlhelp32.h>
+#include <io.h>
+#define EDITOR_PLATFORM "Windows"
+/* Install tree: LeanEdit.exe and the Tcl/Tk DLLs side by side, scripts in lib\. */
+#define EDITOR_RESOURCES "\\lib"
+#define EDITOR_RESOURCES_NAME "lib"
+/* UTF-8 path buffers; Win32 paths reach 32767 UTF-16 units. */
+#define EDITOR_PATH_MAX 32768
+#else
+#include <unistd.h>
 #include <pthread.h>
+#include <signal.h>
+#define EDITOR_PATH_MAX PATH_MAX
+#ifdef __APPLE__
+#include <sys/mount.h>
 #include <mach-o/dyld.h>
+#define EDITOR_PLATFORM "macOS"
+/* App bundle: Contents/MacOS/LeanEdit -> Contents/Resources. */
+#define EDITOR_RESOURCES "/../Resources"
+#define EDITOR_RESOURCES_NAME "Contents/Resources"
+#else
+#include <sys/syscall.h>
+#include <sys/vfs.h>
+#define EDITOR_PLATFORM "Linux"
+/* Install tree: bin/LeanEdit -> share/leanedit. */
+#define EDITOR_RESOURCES "/../share/leanedit"
+#define EDITOR_RESOURCES_NAME "share/leanedit"
+#endif
+#endif
 extern int Tk_Init(Tcl_Interp *);
 extern void Tk_MainLoop(void);
 extern lean_object *editor_event(lean_object *);
@@ -24,18 +57,173 @@ extern uint8_t editor_preferences_payload_allowed(lean_object *);
 static Tcl_Interp *interp;
 /* Never create automatic diagnostic files or log document/error contents. */
 static void trace_startup(const char *stage) { (void)stage; }
-/* AppKit/Tk must execute on the OS main thread. */
+static lean_object *failure(const char *message) {
+    return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(message)));
+}
+#ifdef _WIN32
+/* The thread that ran the C runtime's constructors is the process's initial thread. */
+static DWORD main_thread_id;
+/* Malloc'd UTF-16 copy of a UTF-8 string, or NULL (invalid UTF-8 / out of memory). */
+static wchar_t *wide(const char *s) {
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
+    if (n <= 0) return NULL;
+    wchar_t *w = malloc((size_t)n * sizeof(wchar_t));
+    if (w && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n) != n) { free(w); w = NULL; }
+    return w;
+}
+/* Malloc'd UTF-8 copy of a UTF-16 string, or NULL. */
+static char *narrow(const wchar_t *w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    if (n <= 0) return NULL;
+    char *s = malloc((size_t)n);
+    if (s && WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL) != n) { free(s); s = NULL; }
+    return s;
+}
+/* IO error carrying the system's message for a Win32 error code. */
+static lean_object *win_failure(DWORD code) {
+    wchar_t *text = NULL;
+    char fallback[64];
+    char *message = NULL;
+    if (FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER|FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_IGNORE_INSERTS,
+                       NULL, code, 0, (LPWSTR)&text, 0, NULL) && text) {
+        size_t n = wcslen(text);
+        while (n && (text[n-1] == L'\r' || text[n-1] == L'\n' || text[n-1] == L' ' || text[n-1] == L'.')) text[--n] = 0;
+        message = narrow(text);
+        LocalFree(text);
+    }
+    if (!message) {
+        snprintf(fallback, sizeof(fallback), "Windows error %lu", (unsigned long)code);
+        return failure(fallback);
+    }
+    lean_object *r = failure(message);
+    free(message);
+    return r;
+}
+static void set_env(const char *name, const char *value) {
+    wchar_t *n = wide(name), *v = wide(value);
+    if (n && v) _wputenv_s(n, v);
+    free(n); free(v);
+}
+static void unset_env(const char *name) { set_env(name, ""); }
+static int readable(const char *path) {
+    wchar_t *w = wide(path);
+    int ok = w && _waccess(w, 4) == 0;
+    free(w);
+    return ok;
+}
+/* Malloc'd UTF-8 value of an environment variable, or NULL. */
+static char *env_utf8(const char *name) {
+    wchar_t *n = wide(name);
+    const wchar_t *v = n ? _wgetenv(n) : NULL;
+    free(n);
+    return v && *v ? narrow(v) : NULL;
+}
+/* Final path of an open handle (symlinks and junctions resolved), malloc'd UTF-16.
+   The \\?\ prefix is kept only when the path needs it (long paths). */
+static wchar_t *final_path(HANDLE h) {
+    DWORD n = GetFinalPathNameByHandleW(h, NULL, 0, FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
+    if (!n) return NULL;
+    wchar_t *p = malloc(((size_t)n + 1) * sizeof(wchar_t));
+    if (!p) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+    DWORD m = GetFinalPathNameByHandleW(h, p, n + 1, FILE_NAME_NORMALIZED|VOLUME_NAME_DOS);
+    if (!m || m > n) { free(p); return NULL; }
+    size_t len = wcslen(p);
+    if (len < MAX_PATH + 8) {
+        if (wcsncmp(p, L"\\\\?\\UNC\\", 8) == 0) {        /* \\?\UNC\srv\share -> \\srv\share */
+            memmove(p + 2, p + 8, (len - 8 + 1) * sizeof(wchar_t));
+        } else if (wcsncmp(p, L"\\\\?\\", 4) == 0 && p[5] == L':') {  /* \\?\C:\x -> C:\x */
+            memmove(p, p + 4, (len - 4 + 1) * sizeof(wchar_t));
+        }
+    }
+    return p;
+}
+/* Open an existing file or directory for metadata only, following links. */
+static HANDLE open_existing(const wchar_t *path) {
+    return CreateFileW(path, 0, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, NULL,
+                       OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+}
+#else
+static void set_env(const char *name, const char *value) { setenv(name, value, 1); }
+static void unset_env(const char *name) { unsetenv(name); }
+static int readable(const char *path) { return access(path, R_OK) == 0; }
+static char *env_utf8(const char *name) {
+    const char *v = getenv(name);
+    return v ? strdup(v) : NULL;
+}
+#endif
+/* Nonzero when the calling thread is the process's initial (OS main) thread. */
+static int on_main_thread(void) {
+#if defined(_WIN32)
+    return GetCurrentThreadId() == main_thread_id;
+#elif defined(__APPLE__)
+    return pthread_main_np() != 0;
+#else
+    return (pid_t)syscall(SYS_gettid) == getpid();
+#endif
+}
+/* Absolute path of the running executable, or -1 when unavailable. */
+static int executable_path(char *buffer, size_t capacity) {
+#if defined(_WIN32)
+    static wchar_t module[EDITOR_PATH_MAX];
+    DWORD n = GetModuleFileNameW(NULL, module, EDITOR_PATH_MAX);
+    if (n == 0 || n >= EDITOR_PATH_MAX) return -1;
+    int m = WideCharToMultiByte(CP_UTF8, 0, module, -1, buffer, (int)capacity, NULL, NULL);
+    return m > 0 ? 0 : -1;
+#elif defined(__APPLE__)
+    uint32_t size = (uint32_t)capacity;
+    return _NSGetExecutablePath(buffer,&size) == 0 ? 0 : -1;
+#else
+    ssize_t n = readlink("/proc/self/exe", buffer, capacity - 1);
+    if (n < 0 || (size_t)n >= capacity - 1) return -1;
+    buffer[n] = 0;
+    return 0;
+#endif
+}
+/* Directory holding the executable, symlinks resolved, or -1. */
+static int executable_directory(const char *exe, char *buffer, size_t capacity) {
+#ifdef _WIN32
+    /* GetModuleFileNameW already names the loaded image; DLLs are found beside it. */
+    if (strlen(exe) >= capacity) return -1;
+    strcpy(buffer, exe);
+    char *slash = strrchr(buffer, '\\');
+#else
+    (void)capacity;
+    if (!realpath(exe, buffer)) return -1;
+    char *slash = strrchr(buffer, '/');
+#endif
+    if (!slash) return -1;
+    *slash = 0;
+    return 0;
+}
+#ifdef _WIN32
+/* LeanEdit.exe is a GUI-subsystem program, so a console never pops up when it
+   is opened from Explorer. When it is started from a console without redirected
+   output (e.g. `LeanEdit.exe --self-test` in cmd/PowerShell), attach to that
+   console so the test report is visible. Redirected handles are left alone.
+   Nothing is written to a file. */
+static void attach_parent_console(void) {
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (out != NULL && out != INVALID_HANDLE_VALUE) return;
+    if (!AttachConsole(ATTACH_PARENT_PROCESS)) return;
+    freopen("CONOUT$", "w", stdout);
+    freopen("CONOUT$", "w", stderr);
+}
+#endif
+/* AppKit/Tk must execute on the OS main thread (and X11/Win32 Tk is kept there too).
+   Lean 4.35 normally moves main onto a large-stack worker; set its supported switch
+   before the generated main executes. This also covers Finder launches with no shell. */
 __attribute__((constructor)) static void editor_configure_main_thread(void) {
-    setenv("LEAN_MAIN_USE_THREAD", "0", 1);
+#ifdef _WIN32
+    main_thread_id = GetCurrentThreadId();
+    attach_parent_console();
+#endif
+    set_env("LEAN_MAIN_USE_THREAD", "0");
 }
 lean_object *editor_is_main_thread(void) {
-    return lean_io_result_mk_ok(lean_box(pthread_main_np() != 0));
+    return lean_io_result_mk_ok(lean_box(on_main_thread()));
 }
 uint8_t editor_is_word(uint32_t c) {
     return c == '_' || Tcl_UniCharIsAlnum((int)c);
-}
-static lean_object *failure(const char *message) {
-    return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(message)));
 }
 static lean_object *result(int code) {
     Tcl_Size n; const char *s = Tcl_GetStringFromObj(Tcl_GetObjResult(interp), &n);
@@ -79,36 +267,31 @@ static int private_clipboard_callback(void *unused, Tcl_Interp *ip, Tcl_Size cou
     return code;
 }
 lean_object *editor_tk_init(uint8_t gui) {
-    if (gui && !pthread_main_np())
-        return failure("LeanEdit must initialize its macOS GUI on the main thread.");
-    char exe[PATH_MAX]; uint32_t size = sizeof(exe);
-    if (_NSGetExecutablePath(exe,&size) != 0) return failure("Executable path is too long.");
-    char resolved[PATH_MAX], library[PATH_MAX], startup[PATH_MAX] = "";
-    if (realpath(exe, resolved)) {
-        char *slash = strrchr(resolved, '/');
-        if (slash) {
-            *slash = 0;
-            if (gui) {
-                trace_startup("native GUI startup: LeanEdit 1.3.0");
-            }
-            snprintf(library,sizeof(library),"%s/../Resources/tcl9.0",resolved);
-            if (access(library,R_OK)==0) setenv("TCL_LIBRARY",library,1);
-            snprintf(library,sizeof(library),"%s/../Resources/tk9.0",resolved);
-            if (access(library,R_OK)==0) setenv("TK_LIBRARY",library,1);
-            snprintf(startup,sizeof(startup),"%s/../Resources/native-startup.tcl",resolved);
-        }
+    if (gui && !on_main_thread())
+        return failure("LeanEdit must initialize its " EDITOR_PLATFORM " GUI on the main thread.");
+    static char exe[EDITOR_PATH_MAX], resolved[EDITOR_PATH_MAX], library[EDITOR_PATH_MAX], startup[EDITOR_PATH_MAX];
+    startup[0] = 0;
+    if (executable_path(exe,sizeof(exe)) != 0) return failure("Cannot determine the executable path.");
+    if (executable_directory(exe, resolved, sizeof(resolved)) == 0) {
+        if (gui) trace_startup("native GUI startup: LeanEdit 1.3.0");
+        snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tcl9.0",resolved);
+        if (readable(library)) set_env("TCL_LIBRARY",library);
+        snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tk9.0",resolved);
+        if (readable(library)) set_env("TK_LIBRARY",library);
+        snprintf(startup,sizeof(startup),"%s" EDITOR_RESOURCES "/native-startup.tcl",resolved);
     }
     trace_startup("initializing Tcl");
     Tcl_FindExecutable(exe);
     interp = Tcl_CreateInterp();
     Tcl_CreateObjCommand2(interp,"leanedit_private_clipboard",private_clipboard_callback,NULL,NULL);
-    /* Finder supplies /dev/null as stdin. Without a startup script Tk treats
-       this as an interactive Wish session and creates a second interpreter
-       and console. Our native Lean main owns startup instead. */
-    if (!startup[0] || access(startup,R_OK) != 0)
-        return failure("The app is missing Resources/native-startup.tcl. Rebuild the complete app bundle.");
+    /* Finder (and many Linux launchers) supply /dev/null as stdin. Without a startup
+       script Tk treats this as an interactive Wish session and creates a second
+       interpreter and console. Our native Lean main owns startup instead. */
+    if (!startup[0] || !readable(startup))
+        return failure("LeanEdit is missing its native-startup.tcl resource ("
+                       EDITOR_RESOURCES_NAME "). Rebuild the complete application.");
     Tcl_SetStartupScript(Tcl_NewStringObj(startup,-1),"utf-8");
-    unsetenv("TK_CONSOLE");
+    unset_env("TK_CONSOLE");
     Tcl_SetVar(interp,"tcl_interactive","0",TCL_GLOBAL_ONLY);
     Tcl_SetVar(interp,"argv0",exe,TCL_GLOBAL_ONLY);
     Tcl_SetVar(interp,"argc","0",TCL_GLOBAL_ONLY);
@@ -118,17 +301,18 @@ lean_object *editor_tk_init(uint8_t gui) {
     trace_startup("Tcl initialized");
     Tcl_CreateObjCommand2(interp,"editor",event_callback,NULL,NULL);
     if (gui) {
-        trace_startup("initializing macOS Tk");
+        trace_startup("initializing Tk");
         if (Tk_Init(interp) != TCL_OK) return result(TCL_ERROR);
-        trace_startup("macOS Tk initialized");
+        trace_startup("Tk initialized");
     }
     return lean_io_result_mk_ok(lean_box(0));
 }
 lean_object *editor_startup_configured(void) {
     Tcl_Obj *startup = Tcl_GetStartupScript(NULL);
     const char *interactive = Tcl_GetVar(interp,"tcl_interactive",TCL_GLOBAL_ONLY);
-    int ready = startup && access(Tcl_GetString(startup),R_OK)==0 &&
-                interactive && strcmp(interactive,"0")==0 && !getenv("TK_CONSOLE");
+    const char *console = getenv("TK_CONSOLE");
+    int ready = startup && readable(Tcl_GetString(startup)) &&
+                interactive && strcmp(interactive,"0")==0 && !(console && console[0]);
     return lean_io_result_mk_ok(lean_box(ready));
 }
 lean_object *editor_tk_call(b_lean_obj_arg args) {
@@ -180,6 +364,263 @@ static int valid_path(b_lean_obj_arg path) {
 static lean_object *file_policy_error(void) {
     return failure("File rejected: use a regular file of at most 16 MiB on a local volume in Local mode.");
 }
+/* The authorization checks every application-owned write repeats natively: the
+   proved Lean write gate, and for preferences the fixed file below the preferences
+   folder (HOME on macOS and Linux, APPDATA on Windows; the same variable as
+   LeanEdit.lean's preferencesBaseVariable) with a canonical settings payload.
+   NULL when the write may proceed. */
+static lean_object *write_policy_error(b_lean_obj_arg path, b_lean_obj_arg bytes,
+                                       uint8_t kind, uint8_t user_save, uint8_t preferences_on) {
+    if (!editor_write_allowed(kind,user_save,preferences_on))
+        return failure("File write was not authorized by Save or enabled preferences.");
+    if (!valid_path(path)) return failure("A filename cannot contain NUL.");
+    if (kind==1) {
+#ifdef _WIN32
+        char *home=env_utf8("APPDATA");
+#else
+        char *home=env_utf8("HOME");
+#endif
+        if (!home) return failure("Cannot locate the preferences folder.");
+        lean_inc(path);
+        uint8_t fixed=editor_preferences_path_allowed((lean_object *)path,lean_mk_string(home));
+        free(home);
+        if (!fixed) return failure("Preferences may only be written to the LeanEdit preferences file.");
+        if (lean_sarray_size(bytes)>4096) return failure("Preferences exceed the 4 KiB limit.");
+        lean_inc(bytes);
+        if (!editor_preferences_payload_allowed((lean_object *)bytes))
+            return failure("Preferences payload is not a canonical settings record.");
+    }
+    return NULL;
+}
+static lean_object *some_bytes(const unsigned char *buffer, size_t used) {
+    lean_object *bytes=lean_alloc_sarray(1,used,used);
+    if (used) memcpy(lean_sarray_cptr(bytes),buffer,used);
+    lean_object *some=lean_alloc_ctor(1,1,0); lean_ctor_set(some,0,bytes);
+    return lean_io_result_mk_ok(some);
+}
+#ifdef _WIN32
+/* A file or folder handle is on a local volume unless it resolves to a UNC
+   path or to a volume Windows reports as a network drive (DRIVE_REMOTE). */
+static int handle_is_local(HANDLE h) {
+    wchar_t *path = final_path(h);
+    if (!path) return 0;
+    int local = 0;
+    if (wcsncmp(path, L"\\\\", 2) != 0 || wcsncmp(path, L"\\\\?\\", 4) == 0) {
+        size_t n = wcslen(path) + 1;
+        wchar_t *volume = malloc(n * sizeof(wchar_t));
+        if (volume && GetVolumePathNameW(path, volume, (DWORD)n))
+            local = wcsncmp(volume, L"\\\\?\\UNC\\", 8) != 0 && GetDriveTypeW(volume) != DRIVE_REMOTE;
+        free(volume);
+    }
+    free(path);
+    return local;
+}
+/* As on POSIX: the admission decision is the proved Lean fileAllowed function,
+   applied to the opened handle (a regular disk file, its size and its volume),
+   so a later path lookup cannot change the inspected file. */
+lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_only) {
+    if (!valid_path(path)) return failure("A filename cannot contain NUL.");
+    if (limit > 16*1024*1024) limit=16*1024*1024;
+    wchar_t *name = wide(lean_string_cstr(path));
+    if (!name) return failure("The filename is not valid UTF-8.");
+    HANDLE h = CreateFileW(name, GENERIC_READ, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, NULL,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    free(name);
+    if (h == INVALID_HANDLE_VALUE) {
+        DWORD e = GetLastError();
+        if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) return lean_io_result_mk_ok(lean_box(0));
+        return win_failure(e);
+    }
+    BY_HANDLE_FILE_INFORMATION info;
+    LARGE_INTEGER size;
+    int regular = GetFileType(h) == FILE_TYPE_DISK && GetFileInformationByHandle(h, &info) &&
+                  !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && GetFileSizeEx(h, &size);
+    uint8_t local = regular && handle_is_local(h);
+    if (!regular || size.QuadPart < 0 || (uint64_t)size.QuadPart > SIZE_MAX ||
+        !editor_file_allowed(local_only, local, 1, (size_t)size.QuadPart) ||
+        (uint64_t)size.QuadPart > limit) { CloseHandle(h); return file_policy_error(); }
+    /* At most limit+1 bytes, even if a concurrent writer grows the file. */
+    size_t capacity=(size_t)size.QuadPart+1, used=0;
+    unsigned char *buffer=malloc(capacity);
+    if (!buffer) { CloseHandle(h); return failure("Insufficient memory for the file buffer."); }
+    for (;;) {
+        if (used==capacity) {
+            if (used>limit) { free(buffer); CloseHandle(h); return file_policy_error(); }
+            size_t next=capacity > (limit+1)/2 ? limit+1 : capacity*2;
+            unsigned char *grown=realloc(buffer,next);
+            if (!grown) { free(buffer); CloseHandle(h); return failure("Insufficient memory for the file buffer."); }
+            buffer=grown; capacity=next;
+        }
+        DWORD want = capacity-used > (1u<<30) ? (1u<<30) : (DWORD)(capacity-used), got = 0;
+        if (!ReadFile(h, buffer+used, want, &got, NULL)) {
+            DWORD e = GetLastError(); free(buffer); CloseHandle(h); return win_failure(e);
+        }
+        if (!got) break;
+        used+=got;
+        if (used>limit || !editor_file_allowed(local_only,local,1,used)) {
+            free(buffer); CloseHandle(h); return file_policy_error();
+        }
+    }
+    CloseHandle(h);
+    lean_object *answer = some_bytes(buffer, used);
+    free(buffer);
+    return answer;
+}
+/* Atomic replacement on Windows. The target is resolved to its final path, so
+   saving through a symbolic link or junction replaces the file it points to
+   and leaves the link in place (as rename(2) of realpath does on POSIX). The
+   bytes are staged in a new file beside it and flushed to disk; an existing
+   file is then swapped with ReplaceFileW, which keeps its attributes, ACL and
+   creation time (the counterpart of fchmod on POSIX); a new file is moved into
+   place with MoveFileExW(REPLACE_EXISTING|WRITE_THROUGH). */
+lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint8_t local_only,
+                                 uint8_t kind, uint8_t user_save, uint8_t preferences_on) {
+    lean_object *refused = write_policy_error(path, bytes, kind, user_save, preferences_on);
+    if (refused) return refused;
+    wchar_t *requested = wide(lean_string_cstr(path));
+    if (!requested) return failure("The filename is not valid UTF-8.");
+    wchar_t *target = NULL, *temp = NULL;
+    HANDLE file = INVALID_HANDLE_VALUE;
+    DWORD error = 0;
+    int exists = 0;
+    HANDLE probe = open_existing(requested);
+    if (probe != INVALID_HANDLE_VALUE) {
+        BY_HANDLE_FILE_INFORMATION info;
+        exists = 1;
+        target = final_path(probe);
+        if (!target) error = GetLastError();
+        else if (GetFileInformationByHandle(probe, &info) && (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            error = ERROR_DIRECTORY_NOT_SUPPORTED;
+        CloseHandle(probe);
+        if (error) goto fail;
+    } else {
+        error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND) goto fail;
+        error = 0;
+        DWORD n = GetFullPathNameW(requested, 0, NULL, NULL);
+        target = n ? malloc((size_t)n * sizeof(wchar_t)) : NULL;
+        if (!target || !GetFullPathNameW(requested, n, target, NULL)) { error = target ? GetLastError() : ERROR_NOT_ENOUGH_MEMORY; goto fail; }
+    }
+    /* The folder that will hold the file decides the Local-mode volume check. */
+    {
+        size_t length = wcslen(target);
+        wchar_t *parent = malloc((length + 1) * sizeof(wchar_t));
+        if (!parent) { error = ERROR_NOT_ENOUGH_MEMORY; goto fail; }
+        wcscpy(parent, target);
+        wchar_t *slash = wcsrchr(parent, L'\\');
+        if (slash) slash[slash > parent && slash[-1] != L':' ? 0 : 1] = 0;
+        HANDLE folder = open_existing(parent);
+        free(parent);
+        if (folder == INVALID_HANDLE_VALUE) { error = GetLastError(); goto fail; }
+        uint8_t local = handle_is_local(folder);
+        CloseHandle(folder);
+        if (!editor_file_allowed(local_only, local, 1, lean_sarray_size(bytes))) {
+            free(requested); free(target);
+            return file_policy_error();
+        }
+    }
+    size_t length = wcslen(target);
+    temp = malloc((length + 32) * sizeof(wchar_t));
+    if (!temp) { error = ERROR_NOT_ENOUGH_MEMORY; goto fail; }
+    static volatile LONG counter;
+    for (int attempt = 0; attempt < 100 && file == INVALID_HANDLE_VALUE; ++attempt) {
+        unsigned long long seed = GetTickCount64() ^ ((unsigned long long)GetCurrentProcessId() << 20)
+                                  ^ ((unsigned long long)InterlockedIncrement(&counter) * 0x9E3779B97F4A7C15ull);
+        swprintf(temp, length + 32, L"%ls.leanedit-%06llx", target, (seed ^ (seed >> 29)) & 0xffffffull);
+        file = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (file == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS && GetLastError() != ERROR_ALREADY_EXISTS) break;
+    }
+    if (file == INVALID_HANDLE_VALUE) { error = GetLastError(); free(temp); temp = NULL; goto fail; }
+    const uint8_t *data = lean_sarray_cptr(bytes);
+    size_t size = lean_sarray_size(bytes), done = 0;
+    while (done < size) {
+        DWORD chunk = size - done > (1u << 30) ? (1u << 30) : (DWORD)(size - done), written = 0;
+        if (!WriteFile(file, data + done, chunk, &written, NULL) || written == 0) { error = GetLastError(); goto fail; }
+        done += written;
+    }
+    if (!FlushFileBuffers(file)) { error = GetLastError(); goto fail; }
+    if (!CloseHandle(file)) { file = INVALID_HANDLE_VALUE; error = GetLastError(); goto fail; }
+    file = INVALID_HANDLE_VALUE;
+    int replaced = 0;
+    if (exists) {
+        replaced = ReplaceFileW(target, temp, NULL, REPLACEFILE_IGNORE_MERGE_ERRORS|REPLACEFILE_IGNORE_ACL_ERRORS, NULL, NULL);
+        /* Deleted after the check: fall through to a plain move, as rename(2) would. */
+        if (!replaced && GetLastError() != ERROR_FILE_NOT_FOUND) { error = GetLastError(); goto fail; }
+    }
+    if (!replaced && !MoveFileExW(temp, target, MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) { error = GetLastError(); goto fail; }
+    free(requested); free(target); free(temp);
+    return lean_io_result_mk_ok(lean_box(0));
+fail:
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    if (temp) DeleteFileW(temp);
+    free(requested); free(target); free(temp);
+    return win_failure(error);
+}
+/* Terminate a process and all of its descendants (a shell command started
+   through cmd.exe and whatever it ran). POSIX uses setsid + a process group. */
+lean_object *editor_kill_tree(uint32_t root) {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return win_failure(GetLastError());
+    size_t capacity = 256, count = 0;
+    PROCESSENTRY32W *all = malloc(capacity * sizeof(*all));
+    PROCESSENTRY32W entry; entry.dwSize = sizeof(entry);
+    for (BOOL more = all && Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+        if (count == capacity) {
+            PROCESSENTRY32W *grown = realloc(all, 2 * capacity * sizeof(*all));
+            if (!grown) break;
+            all = grown; capacity *= 2;
+        }
+        all[count++] = entry;
+    }
+    CloseHandle(snapshot);
+    if (!all) return failure("Out of memory.");
+    /* Breadth-first list of the tree's process ids, the root first. */
+    DWORD *tree = malloc((count + 1) * sizeof(DWORD));
+    if (!tree) { free(all); return failure("Out of memory."); }
+    size_t size = 0;
+    tree[size++] = root;
+    for (size_t i = 0; i < size; ++i)
+        for (size_t j = 0; j < count; ++j)
+            if (all[j].th32ParentProcessID == tree[i] && all[j].th32ProcessID != root && size <= count) {
+                int seen = 0;
+                for (size_t k = 0; k < size; ++k) if (tree[k] == all[j].th32ProcessID) { seen = 1; break; }
+                if (!seen) tree[size++] = all[j].th32ProcessID;
+            }
+    free(all);
+    for (size_t i = 0; i < size; ++i) {
+        HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, tree[i]);
+        if (h) { TerminateProcess(h, 1); CloseHandle(h); }
+    }
+    free(tree);
+    return lean_io_result_mk_ok(lean_box(0));
+}
+#else
+/* Whether an open file or folder lives on a local volume. macOS marks local
+   file systems MNT_LOCAL. Linux has no such flag, so network and FUSE file
+   systems (NFS, SMB/CIFS, AFS, Coda, Ceph, Lustre, 9P, NCP, and FUSE mounts
+   such as sshfs, rclone or GVfs) count as remote; everything else is local. */
+static int fd_is_local(int fd, int *local) {
+#ifdef __APPLE__
+    struct statfs fs;
+    if (fstatfs(fd,&fs)<0) return -1;
+    *local=(fs.f_flags & MNT_LOCAL)!=0;
+#else
+    static const unsigned long remote[] = {
+        0x6969,      /* NFS */          0x517B,      /* SMB */
+        0xFF534D42,  /* CIFS */         0xFE534D42,  /* SMB2 */
+        0x5346414F,  /* AFS */          0x6B414653,  /* kAFS */
+        0x73757245,  /* Coda */         0x00C36400,  /* Ceph */
+        0x0BD00BD0,  /* Lustre */       0x01021997,  /* 9P */
+        0x564C,      /* NCP */          0x65735546,  /* FUSE */
+    };
+    struct statfs fs;
+    if (fstatfs(fd,&fs)<0) return -1;
+    *local=1;
+    for (size_t i=0;i<sizeof(remote)/sizeof(*remote);++i)
+        if ((unsigned long)(uint32_t)fs.f_type==remote[i]) *local=0;
+#endif
+    return 0;
+}
 /* The admission decision is compiled from the proved Lean fileAllowed function.
    Descriptor checks prevent a later path lookup from changing the inspected file. */
 lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_only) {
@@ -190,11 +631,10 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
         if (errno==ENOENT) return lean_io_result_mk_ok(lean_box(0));
         return failure(strerror(errno));
     }
-    struct stat st; struct statfs fs;
-    if (fstat(fd,&st)<0 || fstatfs(fd,&fs)<0) { int e=errno; close(fd); return failure(strerror(e)); }
-    uint8_t local=(fs.f_flags & MNT_LOCAL)!=0;
+    struct stat st; int local;
+    if (fstat(fd,&st)<0 || fd_is_local(fd,&local)<0) { int e=errno; close(fd); return failure(strerror(e)); }
     if (st.st_size<0 || (uint64_t)st.st_size>SIZE_MAX ||
-        !editor_file_allowed(local_only,local,S_ISREG(st.st_mode),(size_t)st.st_size) ||
+        !editor_file_allowed(local_only,(uint8_t)local,S_ISREG(st.st_mode),(size_t)st.st_size) ||
         (uint64_t)st.st_size>limit) { close(fd); return file_policy_error(); }
     /* At most limit+1 bytes, even if a concurrent writer grows the file. */
     size_t capacity=(size_t)st.st_size+1, used=0;
@@ -213,34 +653,20 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
         if (n<0) { int e=errno; free(buffer); close(fd); return failure(strerror(e)); }
         if (!n) break;
         used+=(size_t)n;
-        if (used>limit || !editor_file_allowed(local_only,local,1,used)) {
+        if (used>limit || !editor_file_allowed(local_only,(uint8_t)local,1,used)) {
             free(buffer); close(fd); return file_policy_error();
         }
     }
     close(fd);
-    lean_object *bytes=lean_alloc_sarray(1,used,used);
-    if (used) memcpy(lean_sarray_cptr(bytes),buffer,used);
+    lean_object *answer=some_bytes(buffer,used);
     free(buffer);
-    lean_object *some=lean_alloc_ctor(1,1,0); lean_ctor_set(some,0,bytes);
-    return lean_io_result_mk_ok(some);
+    return answer;
 }
 
 lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint8_t local_only,
                                  uint8_t kind, uint8_t user_save, uint8_t preferences_on) {
-    if (!editor_write_allowed(kind,user_save,preferences_on))
-        return failure("File write was not authorized by Save or enabled preferences.");
-    if (!valid_path(path)) return failure("A filename cannot contain NUL.");
-    if (kind==1) {
-        const char *home=getenv("HOME");
-        if (!home) return failure("Cannot locate the preferences folder.");
-        lean_inc(path);
-        if (!editor_preferences_path_allowed((lean_object *)path,lean_mk_string(home)))
-            return failure("Preferences may only be written to the LeanEdit preferences file.");
-        if (lean_sarray_size(bytes)>4096) return failure("Preferences exceed the 4 KiB limit.");
-        lean_inc(bytes);
-        if (!editor_preferences_payload_allowed((lean_object *)bytes))
-            return failure("Preferences payload is not a canonical settings record.");
-    }
+    lean_object *refused=write_policy_error(path,bytes,kind,user_save,preferences_on);
+    if (refused) return refused;
     const char *target=lean_string_cstr(path);
     char parent[PATH_MAX], name[NAME_MAX+1], temp[80];
     const char *slash=strrchr(target,'/');
@@ -253,10 +679,10 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
     else { memcpy(parent,target,parent_len); parent[parent_len]=0; }
     int dir=open(parent,O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     if (dir<0) return failure(strerror(errno));
-    struct statfs fs;
-    if (fstatfs(dir,&fs)<0) { int e=errno; close(dir); return failure(strerror(e)); }
+    int local;
+    if (fd_is_local(dir,&local)<0) { int e=errno; close(dir); return failure(strerror(e)); }
     size_t size=lean_sarray_size(bytes);
-    if (!editor_file_allowed(local_only,(fs.f_flags&MNT_LOCAL)!=0,1,size)) { close(dir); return file_policy_error(); }
+    if (!editor_file_allowed(local_only,(uint8_t)local,1,size)) { close(dir); return file_policy_error(); }
     int fd=-1;
     for (unsigned i=0;i<32;++i) {
         snprintf(temp,sizeof(temp),".leanedit-%08x-%08x",arc4random(),arc4random());
@@ -285,3 +711,10 @@ fail:;
     unlinkat(dir,temp,0); close(dir);
     return failure(strerror(error));
 }
+/* POSIX counterpart of the Windows process-tree kill; the Lean code uses
+   Child.kill on the setsid process group there instead. */
+lean_object *editor_kill_tree(uint32_t root) {
+    if (kill(-(pid_t)root, SIGKILL) < 0 && kill((pid_t)root, SIGKILL) < 0) return failure(strerror(errno));
+    return lean_io_result_mk_ok(lean_box(0));
+}
+#endif
