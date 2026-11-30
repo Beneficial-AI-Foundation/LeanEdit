@@ -47,6 +47,30 @@ src_dir = "editor_lean"
 modules = ["EditorLean", "EditorLeanProofs", "VerificationExamples"]
 exe_root = "EditorLean"
 
+# macOS on Apple silicon. Not the Debian image: VeriLib runs it on a macOS builder with the
+# Xcode Command Line Tools and the Lean toolchain installed with elan (LEAN_TOOLCHAIN points
+# at it). Otherwise as above: [[source]] archives of this platform in /deps/<name>, the app
+# in /src, steps in /src, offline, non-root, TZ=UTC, SOURCE_DATE_EPOCH = the commit's time,
+# only /out/<output> kept, run twice, outputs must match. (/deps and /out are VeriLib's
+# directories; on macOS they can be any path, e.g. via /etc/synthetic.conf.)
+# The script builds Tcl/Tk 9.0.4 (Aqua) and static GMP/libuv for macOS 14 from the sources
+# below, checks the proofs like the Linux build, builds EditorLean.app (native self-test),
+# signs it ad hoc and packs a deterministic ZIP.
+[platform.macos-arm64]
+platform = "darwin/arm64"
+os = "macOS 15 on Apple silicon"            # built and reproduced on 15.8.3 (24H241), mac-m4
+minimum_macos = "14.0"                      # MACOSX_DEPLOYMENT_TARGET of everything built
+xcode_clt = "26.3"                          # CLTools_Executables 26.3.0.0.1.1769666919: Apple clang 17.0.0 (clang-1700.6.4.2), ld-1230.1, SDK 26.2
+lean_toolchain = "leanprover/lean4:v4.35.0-rc3"
+tools = ["/usr/bin/clang", "/usr/bin/make", "/usr/bin/python3", "/usr/bin/codesign", "/usr/bin/install_name_tool", "/usr/bin/strip", "/usr/bin/ditto"]
+sources = ["tcl", "tk", "gmp", "libuv"]
+output = "EditorLean-macos-arm64.zip"
+reproducible = true
+signing = "ad hoc (codesign --sign -); VeriLib signs the release"
+steps = [
+  "bash editor_lean/release_macos.sh /deps /out",
+]
+
 # Third-party sources: name, version and hash only. VeriLib never uses a URL from this file.
 [[source]]
 name = "tcl"
@@ -59,3 +83,17 @@ name = "tk"
 version = "9.0.4"
 file = "tk9.0.4-src.tar.gz"
 sha256 = "d7a146d2917eb8b5cc95276dbf0e3d03c7464d2b19c1675357857c989301dbb4"
+
+[[source]]
+name = "gmp"
+version = "6.3.0"
+file = "gmp-6.3.0.tar.xz"
+sha256 = "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
+platforms = ["macos-arm64"]
+
+[[source]]
+name = "libuv"
+version = "1.53.0"
+file = "libuv-v1.53.0-dist.tar.gz"
+sha256 = "21425fa398be98b51181a1885df31428092d5435c4373a396351e427322e5f1b"
+platforms = ["macos-arm64"]

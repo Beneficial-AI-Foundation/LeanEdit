@@ -26,6 +26,16 @@ The build defaults to `~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3`; use 
 
 The script compiles the application, runs native self-tests, signs the bundle locally, and creates `dist/EditorLean.app` and `dist/EditorLean-AppleSilicon.zip`.
 
+### macOS release build (from pinned sources)
+
+`editor_lean/release_macos.sh` is the reproducible release build that VeriLib runs (`[platform.macos-arm64]` in `veriapps-build.toml`). It needs only the Xcode Command Line Tools, the Lean toolchain (`$LEAN_TOOLCHAIN`, default `~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3`) and a directory with the pinned source archives `tcl9.0.4-src.tar.gz`, `tk9.0.4-src.tar.gz`, `gmp-6.3.0.tar.xz` and `libuv-v1.53.0-dist.tar.gz` (sha256 in `veriapps-build.toml`); no Homebrew and no network:
+
+```sh
+bash editor_lean/release_macos.sh /path/to/deps /path/to/out
+```
+
+It builds Tcl/Tk 9.0.4 (Aqua) and static GMP and libuv for macOS 14, checks the proofs against `editor_lean/verification.json`, builds the app with `build.py --tcltk-prefix ... --compat-libs ...`, runs the native self-test, signs ad hoc and writes `EditorLean-macos-arm64.zip`. Two runs of the same commit give the same ZIP byte for byte (`SOURCE_DATE_EPOCH` is the commit time; outside a git checkout it must be set).
+
 ### Linux (x86_64)
 
 Prerequisites are Lean 4.35.0-rc3 (via elan), Python 3, a system C compiler (`cc`), and the X11/Xft/fontconfig development libraries. Tcl/Tk 9.0.4 is not packaged by most distributions, so build it from the official source tarballs into a local prefix:

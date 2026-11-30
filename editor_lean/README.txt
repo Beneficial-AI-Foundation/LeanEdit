@@ -110,6 +110,28 @@ macOS 14 compatibility instead of the copies targeting macOS 15 in this Lean
 installation. The finished executable dynamically loads only bundled Tcl/Tk
 and Apple system libraries. Third-party license texts are in the app Resources.
 
+RELEASE BUILD ON macOS (from pinned sources)
+
+  bash editor_lean/release_macos.sh DEPS OUT
+
+This is the reproducible release recipe ([platform.macos-arm64] in
+veriapps-build.toml). DEPS holds the pinned archives tcl9.0.4-src.tar.gz,
+tk9.0.4-src.tar.gz, gmp-6.3.0.tar.xz and libuv-v1.53.0-dist.tar.gz (directly
+or as DEPS/<name>/<file>); their sha256 are checked. It uses only the Xcode
+Command Line Tools and the Lean toolchain ($LEAN_TOOLCHAIN), offline. Tcl/Tk
+9.0.4 are built as Aqua dylibs with @rpath install names, GMP and libuv as
+static libraries, all for macOS 14. After the proof check it runs
+
+  python3 editor_lean/build.py --tcltk-prefix PREFIX --compat-libs DIR
+
+(--tcltk-prefix replaces --tk-bundle; --compat-libs holds libgmp.a, libuv.a and
+licenses/ and replaces Homebrew), then packs OUT/EditorLean-macos-arm64.zip with
+editor_lean/pack_zip.py: sorted entries, every time SOURCE_DATE_EPOCH, no
+extended attributes. Build paths are mapped out of the binaries and no debug
+map is linked, so two runs give the same ZIP byte for byte. The icon came from
+the --tk-bundle runtime (icon-windowed.icns), so this build shows the generic
+application icon.
+
 TESTS
 
   dist/EditorLean.app/Contents/MacOS/EditorLean --self-test
