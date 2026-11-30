@@ -1,5 +1,5 @@
 {
-  "toolchain": "Lean (version 4.35.0-rc3, arm64-apple-darwin24.6.0, commit 470d5ce1400764999581fd26d5d72b00d990b0f4, Release)",
+  "toolchain": "Lean (version 4.35.0-rc3, commit 470d5ce1400764999581fd26d5d72b00d990b0f4, Release)",
   "theorem_count": 21,
   "theorems": [
     "unchanged_bytes",
@@ -30,7 +30,7 @@
     "propext"
   ],
   "sha256": {
-    "EditorLean.lean": "3a0ef97b8b9e43e78dbdbd383aa635ab74cca6f971dd5e8a49ab5fb82a73bc3a",
-    "EditorLeanProofs.lean": "48b99990286bec6b11f4014cf81be098f0b90b4e1ade2f1d4f62a5b9997202b4"
+    "EditorLean.lean": "eea8ea464bf0a4382b89e389aa4a3aed1758279016e3ddf512e6572cf98fbee4",
+    "EditorLeanProofs.lean": "7e9a8c208afbc093c4da2ccb58fcbcd5eda72ddac7810d354d549d9eb95cb4c0"
   }
 }
