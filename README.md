@@ -69,7 +69,7 @@ dist/EditorLean/bin/EditorLean --self-test                   # Linux
 dist\EditorLean\EditorLean.exe --self-test | more            # Windows
 ```
 
-On Linux (Arch, GNOME on Wayland via XWayland), 64 native and 20 GUI self-tests pass. The macOS build has not been rebuilt or retested since the Linux port; its code paths are kept behind platform checks but are unverified on a Mac.
+On Linux (Arch, GNOME on Wayland via XWayland), 64 native and 20 GUI self-tests pass. On Windows Server 2022 (x86_64), 64 native and 20 GUI self-tests pass on the release build. The macOS build has not been rebuilt or retested since the Linux port; its code paths are kept behind platform checks but are unverified on a Mac.
 
 The proof checker compiles a fresh application import, checks all 21 theorems, audits their axioms, and regenerates `editor_lean/verification.json` and an ignored verification log. The record omits the host platform, so macOS and Linux runs produce the same file. Set `EDITORLEAN_LEAN` to override the Lean executable.
 
