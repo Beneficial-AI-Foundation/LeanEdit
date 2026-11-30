@@ -2,10 +2,17 @@
 """Compile Lean -> C -> native macOS app or Linux install tree; Python is only a build tool.
 
 macOS:  python3 editor_lean/build.py --tk-bundle /path/to/TclTk/Frameworks
+        python3 editor_lean/build.py --tcltk-prefix PREFIX --compat-libs DIR
 Linux:  python3 editor_lean/build.py [--tk-bundle /path/to/tcltk-9.0.4-prefix]
-On Linux --tk-bundle is a Tcl/Tk 9.0.4 install prefix (lib/libtcl9.0.so,
-lib/libtcl9tk9.0.so, lib/tcl9.0, lib/tk9.0); it defaults to
+On Linux --tk-bundle (or --tcltk-prefix) is a Tcl/Tk 9.0.4 install prefix
+(lib/libtcl9.0.so, lib/libtcl9tk9.0.so, lib/tcl9.0, lib/tk9.0); it defaults to
 .editor-lean-build/tcltk-9.0.4.
+On macOS --tcltk-prefix is a Tcl/Tk 9.0.4 Aqua install prefix (lib/libtcl9.0.dylib,
+lib/libtcl9tk9.0.dylib, lib/tcl9.0, lib/tk9.0, lib/tcl9) whose dylibs have
+@rpath/ install names, and --compat-libs is a directory with static libgmp.a and
+libuv.a built for macOS 14 plus their license texts in licenses/ (copied into the
+app as Resources/Licenses/<name>). editor_lean/release_macos.sh builds both from
+pinned sources. Without them the build uses --tk-bundle and Homebrew's /opt/homebrew.
 """
 import argparse
 import os
@@ -38,18 +45,35 @@ def main():
                   else BUILD / 'tcltk-9.0.4')
     parser.add_argument('--tk-bundle', type=Path, default=default_tk,
                         help='macOS: Tcl/Tk runtime bundle; Linux: Tcl/Tk 9.0.4 install prefix')
+    parser.add_argument('--tcltk-prefix', type=Path,
+                        help='Tcl/Tk 9.0.4 install prefix (macOS: Aqua dylibs with @rpath install names)')
+    parser.add_argument('--compat-libs', type=Path,
+                        help='macOS: directory with static libgmp.a, libuv.a and licenses/ '
+                             '(default: Homebrew /opt/homebrew)')
     parser.add_argument('--gui-test', action='store_true')
     options = parser.parse_args()
     toolchain = options.toolchain.resolve()
-    runtime = options.tk_bundle.resolve()
+    runtime = (options.tcltk_prefix or options.tk_bundle).resolve()
     if not (toolchain / 'bin/lean').exists():
         parser.error('Install Lean 4.35.0-rc3 or supply --toolchain.')
     if sys.platform.startswith('linux'):
         return build_linux(parser, options, toolchain, runtime)
     if sys.platform != 'darwin':
         parser.error('Unsupported platform: ' + sys.platform)
-    if not (runtime / 'libtcl9.0.dylib').exists():
-        parser.error('Supply --tk-bundle with Tcl/Tk 9.0.4 libraries and _tcl_data/_tk_data.')
+    if options.tcltk_prefix:
+        # Tcl/Tk install prefix built from source (release_macos.sh).
+        tk_libraries = runtime / 'lib'
+        tk_data = (('tcl9.0', 'tcl9.0'), ('tk9.0', 'tk9.0'), ('tcl9', 'tcl9'))
+        for name in ('libtcl9.0.dylib', 'libtcl9tk9.0.dylib', 'tcl9.0/init.tcl', 'tk9.0/tk.tcl'):
+            if not (tk_libraries / name).exists():
+                parser.error(f'--tcltk-prefix must be a Tcl/Tk 9.0.4 prefix containing lib/{name}.')
+    else:
+        # Prebuilt runtime bundle (PyInstaller-like layout).
+        tk_libraries = runtime
+        tk_data = (('_tcl_data', 'tcl9.0'), ('_tk_data', 'tk9.0'), ('tcl9', 'tcl9'))
+        if not (runtime / 'libtcl9.0.dylib').exists():
+            parser.error('Supply --tk-bundle with Tcl/Tk 9.0.4 libraries and _tcl_data/_tk_data, '
+                         'or --tcltk-prefix with a Tcl/Tk 9.0.4 install prefix.')
     BUILD.mkdir(exist_ok=True)
     generated = SOURCE / 'generated'
     generated.mkdir(exist_ok=True)
@@ -64,28 +88,34 @@ def main():
     for folder in (binaries, libraries, resources):
         folder.mkdir(parents=True, exist_ok=True)
     for name in ('libtcl9.0.dylib', 'libtcl9tk9.0.dylib'):
-        shutil.copy2(runtime / name, libraries / name)
-    for src, dst in (('_tcl_data', 'tcl9.0'), ('_tk_data', 'tk9.0'), ('tcl9', 'tcl9')):
-        shutil.copytree(runtime / src, resources / dst, symlinks=False)
+        shutil.copy2(tk_libraries / name, libraries / name)
+    for src, dst in tk_data:
+        shutil.copytree(tk_libraries / src, resources / dst, symlinks=False)
     (resources / 'native-startup.tcl').write_text(STARTUP_MARKER)
     os.environ['LEAN_CC'] = '/usr/bin/clang'
     os.environ['MACOSX_DEPLOYMENT_TARGET'] = '14.0'
     # Use macOS 14-compatible static GMP/libuv; the toolchain copies target macOS 15.
     compat = BUILD / 'compat-libs'
     compat.mkdir(exist_ok=True)
+    compat_source = options.compat_libs.resolve() if options.compat_libs else Path('/opt/homebrew/lib')
     for name in ('libgmp.a', 'libuv.a'):
-        dependency = Path('/opt/homebrew/lib') / name
+        dependency = compat_source / name
         if not dependency.exists():
-            parser.error('Install Homebrew gmp and libuv (static libraries required).')
+            parser.error(f'--compat-libs lacks {name}.' if options.compat_libs else
+                         'Install Homebrew gmp and libuv (static libraries required), or supply --compat-libs.')
         if (compat / name).exists():
             (compat / name).unlink()
         shutil.copy2(dependency, compat / name)
     sdk = subprocess.check_output(['/usr/bin/xcrun', '--show-sdk-path'], text=True).strip()
-    run(toolchain / 'bin/leanc', '-O2', '-isysroot', sdk, '-I', SOURCE / 'vendor/tcl9.0.4', '-o', binaries / 'EditorLean',
+    # Reproducibility: no build-directory paths in the binary (-ffile-prefix-map) and no
+    # debug map naming temporary object files (-Wl,-S).
+    run(toolchain / 'bin/leanc', '-O2', '-isysroot', sdk, '-ffile-prefix-map=' + str(ROOT) + '=.',
+        '-ffile-prefix-map=' + str(toolchain) + '=/lean',
+        '-I', SOURCE / 'vendor/tcl9.0.4', '-o', binaries / 'EditorLean',
         generated / 'EditorLean.c', SOURCE / 'bridge.c', '-L', compat, '-L', toolchain / 'lib', '-L', libraries, '-ltcl9.0', '-ltcl9tk9.0',
-        '-Wl,-rpath,@executable_path/../Frameworks')
+        '-Wl,-rpath,@executable_path/../Frameworks', '-Wl,-S')
     icon = runtime.parent / 'Resources/icon-windowed.icns'
-    if icon.exists():
+    if not options.tcltk_prefix and icon.exists():
         shutil.copy2(icon, resources / 'EditorLean.icns')
     info = {
         'CFBundleExecutable': 'EditorLean', 'CFBundleName': 'EditorLean',
@@ -103,10 +133,18 @@ def main():
     licenses.mkdir()
     shutil.copy2(toolchain / 'LICENSE', licenses / 'Lean-LICENSE')
     shutil.copy2(toolchain / 'LICENSES', licenses / 'Lean-dependencies.txt')
-    for package, names in [('gmp', ['COPYING', 'COPYING.LESSERv3']), ('libuv', ['LICENSE', 'LICENSE-extra'])]:
-        package_root = (Path('/opt/homebrew/opt') / package).resolve()
-        for name in names:
-            shutil.copy2(package_root / name, licenses / (package + '-' + name))
+    if options.compat_libs:
+        texts = sorted((compat_source / 'licenses').glob('*'))
+        if not any(text.name.startswith('gmp-') for text in texts) or \
+                not any(text.name.startswith('libuv-') for text in texts):
+            parser.error('--compat-libs lacks licenses/gmp-* and licenses/libuv-*.')
+        for text in texts:
+            shutil.copy2(text, licenses / text.name)
+    else:
+        for package, names in [('gmp', ['COPYING', 'COPYING.LESSERv3']), ('libuv', ['LICENSE', 'LICENSE-extra'])]:
+            package_root = (Path('/opt/homebrew/opt') / package).resolve()
+            for name in names:
+                shutil.copy2(package_root / name, licenses / (package + '-' + name))
     for name in ('Tcl-license.terms', 'Tk-license.terms'):
         shutil.copy2(SOURCE / 'vendor' / name, licenses / name)
     run(binaries / 'EditorLean', '--self-test')
