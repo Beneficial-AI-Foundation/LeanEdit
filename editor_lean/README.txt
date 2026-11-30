@@ -194,6 +194,68 @@ code paths are kept behind platform checks but remain unverified on a Mac.
 The proof record verification.json omits the host platform, so running
 check_proofs.py on either system yields the same record for the same sources.
 
+WINDOWS PORT
+
+The same sources build for x86_64 Windows (Windows 10 1903+, Server 2022).
+bridge.c keeps its Win32 code behind _WIN32; the Lean code checks
+System.Platform.isWindows; build.py has a separate Windows path. On Windows:
+
+- EditorLean.exe is a GUI-subsystem program, so Explorer starts it without a
+  console. Started from cmd or PowerShell it attaches to that console for its
+  output; `EditorLean.exe --self-test | more` waits for and shows the report.
+- The bridge finds its main thread by the thread id recorded in its startup
+  constructor, its executable with GetModuleFileNameW, and its Tcl/Tk scripts
+  in lib\ beside EditorLean.exe (the DLLs sit next to the executable).
+- Lean links its own manifest, which sets the UTF-8 active code page, so the
+  Lean runtime's file APIs take UTF-8 paths. The bridge itself converts
+  UTF-8 to UTF-16 and only calls wide-character Win32 functions.
+- Saves resolve symbolic links and junctions (GetFinalPathNameByHandleW),
+  write and flush a new file beside the target, then swap it in with
+  ReplaceFileW, which keeps the target's attributes and ACL (the counterpart
+  of keeping the mode bits on POSIX); a new file is moved into place with
+  MoveFileExW(REPLACE_EXISTING|WRITE_THROUGH). The conflict check is unchanged.
+- Shell commands run as cmd.exe /d /s /c "command" (quotes, pipes,
+  redirections and %VARIABLES% keep cmd's meaning). CRLF in their output
+  becomes LF. Cancel terminates cmd.exe and every process it started.
+  A console window may flash while a command runs, as cmd.exe is a console
+  program and the editor has no console.
+- Shortcuts are Control-only. The editor font is the first installed of
+  Cascadia Mono, Consolas, Lucida Console, else Courier New.
+- Print preview opens in the default browser (through explorer.exe).
+- Native self-tests: the symlink test runs when the account may create
+  symbolic links (administrator or Developer Mode) and is skipped otherwise;
+  the permission test checks that the hidden attribute survives a save.
+
+BUILD ON WINDOWS
+
+The release build, release_windows.ps1, runs offline from pinned files only
+(SHA-256 in the script and in veriapps-build.toml [platform.windows-x86_64]):
+the Lean 4.35.0-rc3 Windows release, the Tcl/Tk 9.0.4 source archives, an
+MSYS2 base snapshot plus the CLANG64 toolchain packages (clang/lld 23.1.6,
+MinGW-w64 headers and CRT, make), and the CPython 3.12.10 embeddable zip.
+
+  $env:SOURCE_DATE_EPOCH = "<commit time>"
+  powershell -ExecutionPolicy Bypass -File editor_lean\release_windows.ps1 -Deps C:\deps -Out C:\out
+
+It unpacks MSYS2 and installs the packages from the local files, builds
+Tcl/Tk with build_tcltk_windows.sh (zlib and libtommath compiled into
+tcl90.dll from source rather than the prebuilt DLLs in the Tcl archive; no PE
+timestamps; build paths mapped away), checks the proofs and compares the
+regenerated record with verification.json, then runs
+
+  python editor_lean\build.py --toolchain <lean> --tk-bundle <tcltk> --mingw-sysroot <msys64>\clang64
+
+build.py compiles the generated C with leanc (Lean's clang for
+x86_64-w64-windows-gnu, UCRT) and bridge.c with the same clang plus the
+MinGW-w64 headers of the CLANG64 sysroot (the Lean toolchain carries no C
+library headers), links with --no-insert-timestamp, checks that every DLL the
+executable and the Tcl/Tk DLLs import is either shipped or part of Windows,
+runs the native self-tests and writes dist/EditorLean/ (EditorLean.exe,
+tcl90.dll, tcl9tk90.dll, lib\tcl9.0, lib\tk9.0, lib\tcl9, licenses\) and
+dist/EditorLean-windows-x86_64.zip with sorted entries and every timestamp
+set to SOURCE_DATE_EPOCH. Two runs in the same work directory (default
+C:\elb; Tcl records its install prefix in tcl90.dll) give the same zip.
+
 SOURCE REFERENCES
 
 Lean C backend / FFI:
