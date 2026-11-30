@@ -1,3 +1,0 @@
-# Send only the sources to Docker (not dist/ or the local Tcl/Tk build).
-*
-!editor_lean/

@@ -1,0 +1,838 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage{mathpazo,microtype}
+\usepackage{amsmath,amssymb,booktabs,longtable,array,enumitem,xcolor,listings}
+\usepackage{fancyhdr,lastpage,needspace}
+\usepackage[colorlinks=true,linkcolor=teal!65!black,urlcolor=blue!55!black,
+  bookmarksopen=true,pdfusetitle]{hyperref}
+\hypersetup{pdftitle={An editor written in Lean},pdfauthor={LeanEdit project}}
+\definecolor{ink}{HTML}{183546}
+\definecolor{pale}{HTML}{EFF5F7}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\emergencystretch}{2em}
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=3pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.14}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\key}[1]{\textsf{#1}}
+\newcommand{\note}[1]{\par\smallskip\noindent\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep}{#1}}\par\smallskip}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textcolor{ink}{LeanEdit}}
+\fancyhead[R]{\small User guide, tests and verification}
+\fancyfoot[L]{\small 27 November 2026}
+\fancyfoot[R]{\small\thepage\ / \pageref*{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\setcounter{tocdepth}{2}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+  breaklines=true,frame=single,rulecolor=\color{teal!25},backgroundcolor=\color{pale},
+  xleftmargin=4pt,xrightmargin=4pt,showstringspaces=false,
+  literate={←}{{$\leftarrow$}}1 {→}{{$\to$}}1 {≤}{{$\le$}}1
+    {≠}{{$\ne$}}1 {∧}{{$\land$}}1 {↔}{{$\leftrightarrow$}}1 {¬}{{$\neg$}}1}
+\title{An editor written in Lean}
+\author{LeanEdit project}
+\date{27 November 2026}
+\begin{document}
+\thispagestyle{empty}
+{\small\sffamily\color{teal!65!black} PRODUCTIVITY TOOLS\par}
+\vspace{12pt}
+{\LARGE\bfseries\color{ink} An editor written in Lean\par}
+\vspace{7pt}
+{\large User guide, test catalogue and first formal proofs\par}
+\vspace{5pt}
+LeanEdit 1.3.0 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 27 November 2026
+\vspace{8pt}\hrule\vspace{8pt}
+\note{\textbf{Current status.} LeanEdit 1.3.0 adds Local mode (on at startup),
+lossless-save checks, private clipboard routing, settings-only preferences and file-write gates.
+There are \textbf{152 native test assertions}, \textbf{9 build-guard tests}, and
+\textbf{78 checked Lean theorems}. These are selected component proofs, not a
+whole-app crash-freedom or machine-wide confidentiality theorem. Desktop GUI
+validation remains unavailable in this restricted session.}
+\tableofcontents
+\vfill
+{\small The contents entries and page numbers above are clickable. This PDF is
+compiled from \code{LeanEdit.tex}; the proof source and reproducible build commands
+are described in Section~\ref{sec:reproduce}.}
+\clearpage
+
+\section{User guide}\label{sec:guide}
+\subsection{Starting and using the editor}
+\textbf{This session's release:} \path{dist/LeanEdit-1.3.0/LeanEdit.app}, with
+\code{Open LeanEdit.command} beside it. The existing \path{dist/LeanEdit.app}
+is the previous release. Process inspection is blocked here, so that existing
+application was not replaced. Launch the new version explicitly.
+
+LeanEdit is a small NEdit-style editor for UTF-8 text files. Its editor logic is
+written in Lean, compiled to C with \code{lean -c}, and then compiled to a native
+Apple-silicon executable with \code{leanc}. Tcl/Tk supplies the desktop widgets
+through a small C bridge. The packaged app does not need Python, Lean or Homebrew
+to be installed in order to run. This build targets macOS 14 or later.
+
+\begin{enumerate}
+\item Open \code{LeanEdit.app}, or use the adjacent
+\code{Open LeanEdit.command} to force a fresh instance through LaunchServices.
+If a launch appears to do nothing, inspect running instances before changing code.
+For direct-launch diagnostics, use \code{Diagnose LeanEdit.command} and keep
+its Terminal window open until the app exits.
+\item Choose \key{File > Open} to open a text file, or type in the empty document.
+A leading asterisk in the window title means the text differs from its saved state.
+\item Use \key{File > Save} or \key{Cmd+S}. A new document asks for a filename.
+\key{Save As} chooses a new destination.
+\item Use \key{Search > Find / Replace} for literal, case-sensitive searches.
+The search wraps at the beginning or end of the document.
+\item Quit normally when finished, saving or discarding changes when asked.
+Before rebuilding, save work and quit running editors. A windowless stale
+process also counts; the builder now checks for it before replacing the bundle.
+\end{enumerate}
+
+Each document has its own window. The status line shows the cursor's line and
+column, insert/overtype/recording mode, UTF-8 encoding and file path. Split panes
+are two views of the \emph{same} document; edits and undo history are shared.
+
+\textbf{Window activation and switching (1.1.0).} Clicking the editor body now
+runs an activation binding before custom text bindings can stop event propagation.
+It raises the clicked window and gives its text pane keyboard focus; modal grabs
+are respected. The Window menu lists all documents in this app instance, with
+full paths or distinct Untitled labels and a star for unsaved edits. Selecting an
+entry restores a minimized window and focuses it. The list is rebuilt when the
+menu opens, including after closing or renaming documents. Split-pane clicks use
+the same activation path. Regression tests cover these cases, but this session
+cannot independently validate desktop window behavior.
+
+\subsection{Finder startup and the graphite package}
+The user's supplied Claude notes (17 November 2026) report that PID 96924 was
+still executing version 1.0 while the disk bundle contained 1.0.4. Its worker
+thread was stuck initializing Tk, and LaunchServices kept routing launches to
+that windowless process. After it was terminated, fresh launches registered as
+build 5 and reached the GUI event loop. The investigator did not inspect the
+window visually; one early short-lived run remained unexplained.
+
+The actual startup code fix was \code{LEAN_MAIN_USE_THREAD=0} in 1.0.1. Later
+Wish-console and startup-script changes remain in place but are not credited
+with correcting the stale-process problem. For a new test, use
+\code{open -n} with the app path. Version 1.3.0 creates no startup log. If necessary, inspect the current PID with
+\code{lsappinfo list} and \code{sample <pid> 1}; compare its launch time and
+version with the bundle. Never terminate the historical PID without checking
+which process currently owns it. Save documents before quitting healthy instances.
+
+The icon is generated from the supplied \code{SRC/ASSETS/4-graphite.png}.
+The normal builder checks the exact destination executable path before compiling
+and again before replacement. It refuses to proceed if an instance is running or
+process inspection fails. Nine separate build-guard tests cover matching paths,
+multiple instances, unrelated processes, blocked inspection and malformed output.
+
+\subsection{Workspace and complete rebuild}
+The canonical workspace is now \path{/Users/max/CODEX_LEANEDIT}.
+The source is in \path{SRC/}; the Tcl/Tk runtime dependency is in
+\path{vendor/tcltk-9.0.4/}, independent of generated apps. Run the following
+from the workspace root:
+\begin{verbatim}
+python3 rebuild.py
+\end{verbatim}
+This compiles Lean to C and a native application, runs 152 native tests and
+nine build-guard tests, checks 78 universal theorems and their axioms, and
+compiles both this manual and the conversation record. The normal output is
+\path{dist/LeanEdit.app} with an adjacent ZIP and launchers. Build prerequisites
+and override options are listed in \path{README.md}.
+
+When process inspection is unavailable, use \code{python3 rebuild.py --stage-only}.
+This creates a separate release folder under \path{dist/}. The November 17 cleanup
+rebuilt from source this way and moved the fresh release into the previously
+absent normal output paths. The signature and all native checks pass; desktop
+GUI behavior has not been independently verified in this restricted session.
+No running process was terminated. Historical relocation records, prior release
+ZIPs, Git history and conversation records are retained under \path{archive/}
+and \path{output/}. The normal builder retains its process-check requirement.
+
+\subsection{Menu options}
+\begin{longtable}{@{}P{0.15\linewidth}P{0.79\linewidth}@{}}
+\toprule\textbf{Menu} & \textbf{What it does}\\\midrule\endfirsthead
+\toprule\textbf{Menu} & \textbf{What it does}\ (continued)\\\midrule\endhead
+File & New; Open; Open Selected (use selected text as a path); Include File (insert
+another file's text); Save; Save As; Revert; Close; Print; Quit. Revert reloads the
+disk version after confirmation if there are unsaved edits. Print opens a local
+HTML preview in your browser when Local mode is off; print there with Cmd+P.\\
+Edit & Undo/Redo; Cut/Copy/Paste; Paste Column; Select All; Shift Left/Right;
+Uppercase/Lowercase; Fill Paragraph. Column paste inserts successive clipboard
+lines at the same column, padding short lines. Local mode uses a private in-app
+clipboard, not the system clipboard. Case conversion uses the selection,
+or the character at the cursor if there is no selection.\\
+Search & Find/Replace; Find Next/Previous; Find Selection; Incremental Search;
+Go to Line; Set/Go to Mark; Find Matching; Find Definition; Call Tip. Bookmarks
+use names a--z. Matching handles nested bracket pairs and simple quote delimiters;
+it is not a programming-language parser. Definition and Call Tip read a ctags file.\\
+Preferences & Local mode (on at startup); Save preference file: ON/OFF (default ON); Local mode and limits information;
+line wrapping; status line; font size. Wrapping changes display, not saved text.\\
+Shell & Execute Command; Filter Selection; Execute Current Line; Cancel.
+Disabled in Local mode. Otherwise commands run through \code{/bin/sh}.
+Filter Selection supplies the selected text
+as input. A filter replaces its original selection only if the document still
+matches its pre-command text; otherwise output opens in a new window.\\
+Macro & Learn/Finish records editor actions; Replay repeats the recorded actions;
+Repeat repeats the last action a requested number of times. Cancel stops a replay
+or a running shell command.\\
+Window & Split Pane; Close Pane; Next Document; Previous Document; a live list
+of all open documents. Choosing a document restores and activates its window.
+Closing a pane keeps the document. Closing a document can prompt to save.\\
+Help & Keyboard Shortcuts lists the installed bindings. About reports the app
+and toolchain versions.\\
+\bottomrule
+\end{longtable}
+
+\subsection{Keyboard shortcuts}
+\textbf{Notation.} The application installs both Control and Command aliases for
+its Control bindings. The tables use \key{Cmd} for convenience; use \key{Ctrl}
+if macOS reserves a Command combination. \key{Option} is the key called
+\key{Alt} in the binding list. Some keys, such as Insert and Page Up, require an
+extended keyboard or its equivalent. The Help window lists the complete bindings,
+including control-character insertion and selection variants.
+
+\begin{longtable}{@{}P{0.34\linewidth}P{0.60\linewidth}@{}}
+\toprule\textbf{Keys} & \textbf{Action}\\\midrule\endfirsthead
+\toprule\textbf{Keys} & \textbf{Action}\ (continued)\\\midrule\endhead
+Cmd+N / O / S & New / Open / Save.\\
+Shift+Cmd+S & Save As.\\
+Cmd+W / Q & Close document / Quit application.\\
+Cmd+Y / Option+I & Open Selected / Include File.\\
+Shift+Cmd+E / Cmd+P & Revert / Print via browser preview.\\
+Cmd+Z / Shift+Cmd+Z & Undo / Redo.\\
+Cmd+X / C / V / A & Cut / Copy / Paste / Select All.\\
+Shift+Cmd+V & Paste Column.\\
+Cmd+9 / Cmd+0 & Shift selected lines left / right by four spaces.\\
+Cmd+6 / Shift+Cmd+6 & Uppercase / Lowercase (the shifted binding uses the caret keysym).\\
+Cmd+J & Fill Paragraph to a target width of 80 characters. Long words are not split.\\
+Return / Cmd+Return & Insert newline / Insert newline with the current leading indentation.\\
+Insert & Toggle overtype mode.\\
+Cmd+Backspace & Delete back to a word boundary.\\
+Cmd+U / Cmd+Delete & Delete to line start / line end.\\
+\midrule
+Cmd+F / Cmd+R & Find / Replace dialog.\\
+Cmd+G / Shift+Cmd+G & Next / Previous match.\\
+Cmd+H / Shift+Cmd+H & Find Selection forward / backward.\\
+Cmd+I / Shift+Cmd+I & Incremental search forward / backward.\\
+Cmd+T / Shift+Cmd+T & Replace and find the next / previous occurrence.\\
+Option+T / Shift+Option+T & Replace forward / backward without the additional find step.\\
+Cmd+L / Cmd+E & Go to Line / Go to the selected line or line:column.\\
+Option+M / Option+G & Set / Go to a named mark. Add Shift to Go to Mark to extend selection.\\
+Cmd+M / Shift+Cmd+M & Find matching delimiter / Extend selection to it.\\
+Cmd+D / Cmd+apostrophe & Find Definition / Call Tip using ctags.\\
+\midrule
+Arrows; Home / End & Move; line start / end. Shift extends the selection.\\
+Ctrl+Left / Right & Move by words.\\
+Ctrl+Up / Down & Move toward a paragraph boundary.\\
+Ctrl+Home / End & Document start / end.\\
+Option+Shift+arrows & Extend a rectangular selection.\\
+Ctrl+Space & Set a selection anchor.\\
+Ctrl+Shift+Space & Extend from the anchor; add Option for a rectangle.\\
+Cmd+2 / Cmd+1 & Split / Close Pane.\\
+Cmd+Page Down / Up & Next / Previous document.\\
+Option+Home & Switch to the previously active document.\\
+Cmd+plus / minus & Increase / Decrease font size.\\
+Option+A & Show / Hide status line.\\
+Option+X / Option+R & Execute shell command / Filter Selection.\\
+Ctrl+keypad Enter & Execute Current Line.\\
+Option+K / Cmd+K & Learn/Finish macro / Replay.\\
+Cmd+comma & Repeat Last Action.\\
+Escape / Cmd+period & Cancel current operation.\\
+F1 / F10 & Shortcut help / Open the File menu.\\
+\bottomrule
+\end{longtable}
+
+\subsection{Files, encodings and practical limits}
+Only UTF-8 text is accepted. An initial UTF-8 byte-order mark (BOM) is remembered.
+Line endings are normalized to LF in memory. If the text is edited, saving uses
+the original file's \emph{first detected} newline style. If the text is unchanged,
+the original bytes are reused exactly, including mixed line endings and the
+presence or absence of a final newline. Before any Save writes bytes, it decodes
+the proposed output and requires exact equality with the current text. A literal
+leading BOM or carriage return that would be changed on reopening causes an error;
+the previous file is preserved. A successful Save records the decoded format
+metadata, so reopening restores the complete saved document record.
+
+The editor polls named files for external changes and offers to reload them.
+Saving checks the destination bytes against the expected saved bytes, asks before
+overwriting a conflict, stages the new data beside the destination, then renames
+it over the destination. This is not a lock against another writer: a file can
+change after the comparison and before the rename. Symlink targets and ordinary
+permission bits are covered by integration tests, not by the current proofs.
+
+Find is literal and case-sensitive, not a regular-expression search. Ctags
+addresses support numeric lines and a limited literal-line form. Bookmarks and
+macros are session state. The application is a text editor, not a syntax-aware IDE.
+
+\subsection{Local mode and resource limits}\label{sec:local}
+Local mode is checked in Preferences at every startup and applies to all windows
+in the current app process. Shell commands and Print are blocked at their execution
+functions. Copy, Cut and Paste use a private LeanEdit clipboard, so copying between
+its windows still works. Tcl clipboard and selection commands use that same private buffer while
+Local mode is active; they do not delegate to the OS clipboard. Local files can
+still be opened and saved.
+
+The native reader and writer inspect the actual opened file or parent-directory
+handle and ask the Lean admission function whether it is allowed. Local mode
+rejects non-local volumes. Reads reject non-regular files (including FIFOs), check
+the size before allocating the input buffer, and stop if a concurrent writer grows
+the file beyond the limit. Saves use a verified parent-directory handle for staging
+and replacement. Native IO and OS metadata are trusted interfaces, not formally
+verified implementations.
+
+Turning Local mode off requires confirmation. Once an export has been used, it
+cannot be re-enabled in the same process; restart LeanEdit. This avoids suggesting
+that already exported data or an existing shell job can be recalled. Other app
+instances have independent settings.
+
+\textbf{Preferences and file writes.} Preferences has a
+\key{Save preference file: ON/OFF} switch, default ON. The only saved settings are
+this switch, wrapping, status-bar visibility and font size, at
+\path{~/Library/Preferences/local.productivity.LeanEdit.preferences}.
+No document, clipboard, search, recent-path or undo data is included. Turning OFF
+stores OFF once while the old setting is ON; subsequent changes and restarts do
+not write preferences until explicitly re-enabled. A failed write displays an
+error; OFF still applies to the current session but might not survive restart.
+Normal Local-mode GUI writes are explicit document saves (including atomic-save
+staging files) and authorized preferences. There are no automatic backups or
+startup logs. Diagnostic launchers show messages only in Terminal. Opt-in test
+and benchmark commands use synthetic temporary files.
+
+\textbf{Limits (MiB means 1,048,576 bytes).}
+\begin{itemize}
+\item File input/output: 16 MiB. Editable UTF-8 text: 8 MiB. Larger files/text are
+rejected with an error; existing file contents are not truncated by a rejected read.
+\item At most four document windows and two panes per document.
+\item Undo: eight compound steps, with old history reset at an 8 MiB edit-payload
+budget or 256 mutations. A single edit larger than that undo budget is not recorded.
+This bounds retained payload, not every byte of Tk's internal structures.
+\item Macros: 256 events / 256 KiB. Shell output: 1 MiB per stream; excess output
+stops the command and reports an error. Shell is unavailable in Local mode.
+\item Replacement searches and rectangular selections: 10,000 results/rows.
+Dialog text: 64 KiB. Large transformations also undergo conservative size checks.
+\end{itemize}
+Widget-command wrappers check insertions and replacements before mutation,
+including Tk class and input-method routes. Replacement accounting excludes Tk's
+undeletable final newline. Multi-range edits are preflighted, and expansion estimates
+are checked before indentation, paragraph filling or print escaping can allocate
+large results. These checks may reject a large operation conservatively even when
+a more expensive exact calculation could show it fits.
+
+\textbf{What Local mode does not promise.} A local volume can contain a folder
+synced by iCloud, Dropbox or another service. Other software can read saved files,
+observe the screen, or access shared OS facilities. Filesystem lookup itself can
+involve OS services. This option is an application export policy, not a machine-wide
+network sandbox, and it cannot prove that no data ever leaves the computer.
+
+\textbf{What the limits do not promise.} They reject oversized inputs and bound
+selected retained data. They do not reserve RAM or prove that all allocations fit
+available memory. Lean, Tcl/Tk or the OS can still fail to allocate; some native
+allocators abort rather than return a catchable error. No whole-application
+crash-freedom theorem, even with native failures excluded, has been established.
+
+The earlier 1/4/16 MiB benchmark described version 1.1.0, before these admission
+limits. The current \code{--size-benchmark} uses 1/4/8 MiB. Neither benchmark is a
+GUI responsiveness guarantee. Raising limits should follow memory/latency
+measurements and a review of the corresponding budget proofs.
+
+\section{Unit tests}\label{sec:tests}
+\subsection{Scope and execution}
+The requested \textbf{61 tests} are the 61 successful assertion instances in the
+1.0.3 baseline, generated by one \code{selfTests} routine and its loops. They are
+not 61 separate test functions. IDs below refer to that baseline. Version 1.0.4
+added three assertions for noninteractive Finder startup. Version 1.1.0 adds
+eight more: zero indentation, multiline indent/unindent recovery, three navigation
+cases, invalid UTF-8 after a BOM, unchanged reload, and a leading-BOM counterexample.
+Version 1.2.0 adds 36 assertions for admission boundaries, no-effect rejection,
+Local-mode clipboard/selection routes, settings-only preference gates, lossy-save rejection, edited save/reload, oversized/sparse/symlink files, NUL paths,
+directories and FIFOs, bounded shell output, and the Tcl mutation/undo policy.
+The current command reports \textbf{152 passed}; baseline IDs remain unchanged.
+Eight Tcl policy checks use a fake widget boundary in the headless suite; actual
+widgets, the private clipboard, and window/pane limits are exercised by the GUI suite.
+
+\begin{samepage}
+\begin{lstlisting}
+dist/LeanEdit-1.3.0/LeanEdit.app/Contents/MacOS/LeanEdit --self-test
+\end{lstlisting}
+\end{samepage}
+
+The suite runs compiled Lean and the real Tcl/C bridge, uses temporary files for
+file tests, and launches small controlled shell commands. It does not open GUI
+windows. A separate \code{--gui-self-test} suite exercises real widgets,
+key-event bindings, search, undo, clipboard, split panes, rectangles, macros and
+shell filtering. Eight additional GUI assertions exercise covered-window and split-pane
+activation, menu membership, literal filenames, minimized-window restoration, renamed
+and modified labels, closed-window removal, and background errors. The GUI suite
+aborts during native initialization in this restricted session. Earlier desktop
+startup observations concern the previous release, not validation of 1.1.0.
+
+\subsection{The 61-test catalogue}
+The seven groups contain $2+4+21+9+9+13+3=61$ assertions. The interop group includes
+ID~27; this explains the order around the keyboard cases.
+
+{\fontsize{9.5}{11}\selectfont\renewcommand{\arraystretch}{1.04}
+\begin{longtable}{@{}P{0.09\linewidth}P{0.28\linewidth}P{0.57\linewidth}@{}}
+\toprule\textbf{ID} & \textbf{Case} & \textbf{What is checked}\\\midrule\endfirsthead
+\toprule\textbf{ID} & \textbf{Case} & \textbf{What is checked}\ (continued)\\\midrule\endhead
+\multicolumn{3}{@{}l}{\textbf{Startup: 2 assertions}}\\*
+1 & Main-thread startup & The native entry point runs on the macOS main thread.\\
+2 & Worker guard & A worker-thread attempt to initialize the GUI is rejected before AppKit is entered.\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Tcl/C interoperation: 4 assertions}}\\*
+3 & String round trip & A sample containing Greek, emoji, CJK, punctuation, newlines and embedded NUL survives a Tcl variable round trip.\\
+4 & Tcl list quoting & Empty strings, Unicode, newlines, punctuation and embedded NUL survive Tcl list construction and parsing.\\
+5 & Lean callback & The C callback delivers the original argument array to compiled Lean without changing its contents.\\
+27 & Error propagation & An unknown Tcl command becomes an IO error across the C bridge.\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Keyboard handling: 21 assertions}}\\*
+6--21 & Literal insertion & One assertion for each input: l, a, 1, space, double quote, apostrophe, left/right brace, left/right bracket, dollar sign, semicolon, backslash, Greek alpha, emoji, and the text \code{[set injected 1]}. Each is delivered literally to the Lean callback; the handler returns Tcl's break code to prevent duplicate default insertion.\\
+22--25 & Ignored events & Four cases produce no insertion and a normal return: empty text with state 0, and x with modifier states 4, 8 and 12.\\
+26 & No evaluation & The command-like text from ID~21 did not create the Tcl variable \code{injected}.\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Pure editing helpers: 9 assertions}}\\*
+28 & Nested forward match & The opening parenthesis in \code{a(b(c)d)e} matches offset 7.\\
+29 & Nested backward match & The closing parenthesis at offset 7 matches offset 1.\\
+30 & Unmatched delimiter & An unmatched opening parenthesis returns no match.\\
+31 & Quotes & The first quote in a quoted sample matches the closing quote.\\
+32 & Word boundaries & Forward and backward navigation on an ASCII two-word sample gives the expected offsets.\\
+33 & Unicode boundaries & Greek and CJK text yields the expected word offsets. Classification calls Tcl's Unicode character predicate.\\
+34 & Indentation & Adding two spaces indents both lines, retaining existing indentation.\\
+35 & Unindentation & Removing four spaces handles an indented line, a leading tab and a line with fewer than four spaces.\\
+36 & Paragraph fill & Extra spaces and a line break collapse into one indented paragraph.\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Encoding: 9 assertions}}\\*
+37 & Unchanged plain text & Plain text without a final newline retains its exact bytes.\\
+38 & Unchanged LF & A trailing LF is preserved exactly.\\
+39 & Unchanged CRLF & CRLF bytes survive an unchanged decode/encode round trip.\\
+40 & Unchanged CR & A CR-only newline survives the round trip.\\
+41 & Unchanged BOM/Unicode & BOM, Greek letters and CRLF bytes are all preserved.\\
+42 & Unchanged mixed endings & A file mixing CRLF, LF and CR retains every original byte.\\
+43 & Unchanged empty file & The empty byte sequence stays empty.\\
+44 & Edited BOM/CRLF & Replacing the text preserves the BOM and emits CRLF newlines.\\
+45 & Invalid UTF-8 & Bytes FF FE are rejected instead of being decoded as text.\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{File integration: 13 assertions}}\\*
+46 & Open normalization & A temporary CRLF file opens with LF in the buffer.\\
+47 & Save format & Saving edited text writes the remembered CRLF format. This checks resulting bytes, not crash-atomicity under every failure.\\
+48 & External conflict & A save after an external edit raises a conflict.\\
+49 & Preserve external edit & The rejected save leaves the externally written bytes in place.\\
+50 & Explicit overwrite & An explicitly authorized overwrite writes the requested text.\\
+51 & Deleted destination & Deleting a previously saved destination causes an unforced save to fail.\\
+52 & New document & Opening a nonexistent path produces empty text with no original bytes.\\
+53 & Save As collision & Saving an unrelated new document over an existing file is blocked without overwrite authorization.\\
+54 & Invalid destination & A write into an invalid path fails.\\
+55 & Failed-write preservation & The earlier file still contains its original data after that failed write.\\
+56 & Symlink target & Saving through a symlink updates the resolved target.\\
+57 & Symlink retained & The symlink remains a symlink after the save.\\
+58 & Permissions & Mode 0640 survives a save.\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Asynchronous shell integration: 3 assertions}}\\*
+59 & Concurrent pipe I/O & A command echoes 200,000 input characters, emits stderr and exits successfully without a pipe deadlock.\\
+60 & Cancellation & Cancelling a controlled sleep job completes the task after process-group termination. This is not an exhaustive test of every possible descendant process.\\
+61 & Failure status & A controlled failing command returns exit code 7 and the expected stderr.\\
+\bottomrule
+\end{longtable}}
+
+\note{\textbf{What passing means.} These examples exercise the real executable and
+catch regressions. They do not establish a result for every file, every Unicode
+string, every schedule or every possible filesystem failure. The three additional
+startup assertions check the native startup marker, noninteractive mode and empty
+Tcl command-line arguments; they do not prove that Finder launches successfully.}
+
+\section{Formal verification}\label{sec:formal}
+\subsection{From examples to universal specifications}
+A useful specification quantifies over \emph{all inputs in a stated domain} and
+makes its preconditions explicit. For example, an unchanged document with original
+bytes should encode to those exact bytes, regardless of their size or line endings.
+That is stronger than seven selected examples. Conversely, ``every shell command
+finishes'' is false: some commands deliberately never terminate.
+
+There are three distinct scopes in this document:
+\begin{itemize}
+\item \textbf{Actual implementation:} theorems refer to functions imported directly
+from \code{LeanEdit.lean}, such as \code{encodeDocument} and \code{charSlice}.
+\item \textbf{Connected save-policy abstraction:} \code{checkedSave} names the
+existing post-read save body. A checked definitional equality connects it to the
+actual \code{saveDocument}; it is not an unrelated idealized algorithm.
+\item \textbf{Proposed future specifications:} GUI, Tcl semantics, system calls and
+process scheduling require models or explicit interface assumptions. No such
+assumptions have been disguised as completed application proofs here.
+\end{itemize}
+
+\subsection{Priority ranking}\label{sec:ranking}
+Priority balances the value of preventing data loss against expected proof effort.
+Ease estimates concern proving meaningful behavior of this implementation, not
+merely writing an attractive specification. Baseline IDs are from
+Section~\ref{sec:tests}; related properties may overlap.
+
+{\small
+\begin{longtable}{@{}P{0.05\linewidth}P{0.28\linewidth}P{0.16\linewidth}P{0.43\linewidth}@{}}
+\toprule\textbf{Rank} & \textbf{Property / baseline IDs} & \textbf{Value; ease} & \textbf{Status and scope}\\\midrule\endfirsthead
+\toprule\textbf{Rank} & \textbf{Property / baseline IDs} & \textbf{Value; ease} & \textbf{Status and scope}\ (continued)\\\midrule\endhead
+1 & Unchanged bytes, 37--43 & Very high; easy & \textbf{Proved through the decoder.} Every successfully decoded file re-encodes unchanged to the original bytes. Decoding those bytes at the same path recovers the same document. Native disk effects remain outside the proof.\\
+2 & Save conflicts, 48--51, 53 & Very high; easy--moderate & \textbf{Proved decision and rejection branch.} Any mismatch is rejected unless overwrite is explicit; existing Save As targets and deleted files are covered. Disk behavior and concurrent changes remain outside the proof.\\
+3 & BOM and edited output, 44 & High; easy--moderate & \textbf{Proved.} Edited BOM documents have prefix EF BB BF and the specified encoded body. The complete semantics of newline replacement are not proved.\\
+4 & Decoder checks / new document, 45, 46, 52 & High; moderate & \textbf{Partly proved.} UTF-8 primitive rejection and round trips, empty documents, exact recording of loaded bytes, and unchanged decoder/encoder/reload are proved. Successful edited saves now have an exact-reload postcondition; unrestricted encoder normalization remains a separate question.\\
+5 & Indent/unindent, 34--35 & Medium; moderate & \textbf{Proved.} Adding any positive number of spaces to each line, then removing that amount, restores the entire text, including tabs, empty lines and trailing newlines. Zero indentation is now the identity.\\
+6 & Navigation and matching, 28--33 & High; moderate--hard & \textbf{Word bounds and direction proved.} Total word navigation stays within the text and moves in the requested direction from the clamped start. Bracket nesting and exact Unicode word semantics remain open.\\
+7 & Literal typing, 6--26 & High; hard & Candidate: arbitrary text is passed as data, never evaluated as Tcl, and inserted once. Needs a model of Tk event substitution, the Tcl procedure and the callback boundary. Current protection is tested, not formally proved.\\
+8 & Paragraph fill, 36 & Medium; moderate--hard & Candidate: preserve word order and paragraph structure. A blanket 80-character bound is false for long words or indentation; a useful width theorem needs explicit preconditions. Not proved.\\
+9 & File operations, 47, 54--58; disk part of 49--51 & Very high; hard & Candidates: failed staging never truncates the destination; rename behavior, symlinks and permissions satisfy contracts. Requires filesystem/system-call semantics and concurrency assumptions. Integration tests only.\\
+10 & Tcl transport, 3--5, 27 & High; hard & Candidates: all well-formed strings and lists survive the ABI with their lengths, NULs and errors intact. Requires C/Lean representation and Tcl contracts. Integration tests only.\\
+11 & Threading, 1--2 & Medium; hard & Candidate: all GUI operations execute on the OS main thread, not just initialization. Requires a model of the native launcher and event dispatch. Runtime guards and tests only.\\
+12 & Shell jobs, 59--61 & High; hard & \textbf{Buffer bound proved.} The accumulator carries a 1 MiB bound in its Lean type; oversized appends are rejected before concatenation. Kill/reap behavior is tested. General scheduling and subprocess behavior remain unproved.\\
+13 & Edited save/load recovery & Very high; hard & \textbf{Proved with IO assumptions.} A successful actual save preserves exactly the requested text; reading the saved bytes unchanged at the same path restores the complete saved Document. Lossy output is rejected before writing. Native filesystem correctness and concurrency remain assumptions.\\
+14 & Undo/redo and selections & High; hard & Candidates: undo restores exact pre-edit text; replace and rectangular edits preserve all text outside selected ranges. Requires a model of Tk undo and indices. Not proved.\\
+15 & Asynchronous edit isolation & High; moderate--hard & Candidate: shell output cannot overwrite intervening user edits or a different document; cancellation prevents later application of results. Not proved.\\
+16 & Window identity and focus & Medium; moderate--hard & Candidates: menu entries refer only to live windows; switching preserves document contents and never steals focus from a modal dialog. Requires GUI contracts. Not proved.\\
+17 & Resource and failure handling & High; very hard & \textbf{Admission proofs added.} Over-budget operations return errors without executing their bodies; accepted file metadata satisfies size/type rules. File, widget, undo, window, macro and transformation limits are implemented and tested. Whole-heap bounds and whole-app crash freedom remain open.\\
+18 & Explicit data-export permissions & High; very hard & \textbf{Lean gates and private clipboard routes proved.} Local copy/cut/paste uses app memory; Shell/Print reject before their bodies run; remote volumes are refused. C/Tcl wiring is tested. OS behavior, other applications and cloud sync remain outside the proof.\\
+19 & File-write privacy & Very high; hard & \textbf{Permission and preferences gates proved.} Unauthorized write purposes are refused, OFF skips persistence, and the native-facing preference gate permits only a fixed path and canonical settings. Candidate: a whole-program effect trace proving that every possible write passes these gates. Native calls, dialogs, crash reports and OS paging require explicit contracts.\\
+\bottomrule
+\end{longtable}}
+
+\subsection{What the proofs mean for users}\label{sec:summary}
+\begin{itemize}
+\item If Save succeeds and its bytes stay unchanged, reopening restores the saved document and exactly the text you saved, assuming successful, faithful filesystem reads.
+\item In Local mode, the proved copy/cut/paste routes use a private app clipboard; Shell and Print cannot run.
+\item Turning preference saving OFF stops subsequent preference writes; the preferences payload contains only settings, never document or clipboard text.
+\end{itemize}
+The 78 proofs also cover write permissions, save conflicts, original-byte
+preservation, encoding, resource checks, indentation and navigation. They are
+component guarantees: the native bridge, Tcl/Tk and macOS remain trusted, and
+whole-app crash freedom and machine-wide privacy are not proved.
+
+\subsection{Proofs obtained}\label{sec:proved}
+\textbf{Source separation.} All Lean source is under \path{SRC/LEAN/}.
+\path{CODE/} contains implementation; \path{SPEC/} contains statements and
+specification helpers; \path{PROOF/} contains proofs and proof-only lemmas.
+CODE imports neither SPEC nor PROOF; SPEC imports CODE but not PROOF.
+The three Lake libraries are \code{LeanEditCode}, \code{LeanEditSpec} and
+\code{LeanEditProof}. The native app build compiles only CODE and the C bridge.
+The checker enforces these import directions and compiles each layer in order
+with a fresh import path. Implementation type invariants remain in CODE; Lean
+erases their proof terms. The prior build also excluded its separate proof file,
+so this refactor does not claim a measured reduction in binary size.
+
+\textbf{Primary promises versus supporting statements.} Within SPEC,
+\path{SPECS_FOR_HUMANS/} contains 43 user-facing specifications. Each description
+immediately preceding its declaration begins with \code{/--PRIMARY SPEC}.
+\path{SECONDARY_SPECS/} contains 35 supporting specifications, marked
+\code{/--SECONDARY SPEC}, plus four shared vocabulary definitions. For example,
+whole-document indentation recovery is primary; its single-line lemmas are
+secondary. A primary promise stays primary even when it helps prove another
+promise. All 78 declarations are preserved exactly, and all proof code stays in
+PROOF. The checker enforces matching folders and markers and records the
+classification in \code{verification.json}.
+
+The specification catalogue is grouped by importance: file recovery, save safety,
+Local-mode privacy, file-write privacy, resource limits, encoding, editing and navigation. Each group
+and every one of its 78 statements has a short English explanation in the Lean
+source. Proofs use those named statements directly; the original 51 propositions retain their assumptions and conclusions, with 27 stronger or additional statements. Whole-app stability and
+machine-wide privacy remain open goals rather than new claimed guarantees.
+
+
+The audit module \code{SRC/LEAN/PROOF/All.lean} imports the grouped proofs,
+which prove the named propositions in \code{SRC/LEAN/SPEC/}. The statements
+import the real application in \code{SRC/LEAN/CODE/LeanEdit.lean}. There are \textbf{78 named universal theorems} (43 primary promises and 35 supporting statements): the original 51 and 27 additions
+covering successful saves, private clipboard routes, write permissions and
+preferences. Private supporting lemmas are excluded from this count. Every
+previous theorem was rechecked after these changes.
+
+\Needspace{10\baselineskip}
+\subsubsection*{1. Exact byte preservation}
+\begin{samepage}
+\begin{lstlisting}
+theorem unchanged_bytes (doc : Document) (raw : ByteArray)
+    (h : doc.original = some raw) :
+    encodeDocument doc doc.text = raw := by
+  simp [encodeDocument, h]
+\end{lstlisting}
+\end{samepage}
+This quantifies over \emph{every} document and byte array satisfying the stated
+original-bytes condition. No UTF-8 validity assumption is needed for this encoder
+branch: it reuses the original bytes. The second theorem,
+\code{unchanged_without_original}, proves that the unchanged branch uses the text's
+UTF-8 encoding when no original bytes exist. The new \code{decode_records_original} theorem proves that every successful
+decode records the supplied original bytes. Combining them proves
+\code{loaded_unchanged_bytes}. The \code{unchanged_reload} theorem establishes
+that decoding the unchanged output at the same path returns the entire same
+document, including its text, newline setting, BOM flag and original bytes.
+\code{successful_decode_io} and \code{unchanged_reload_io} connect this result
+to the IO decoder used by the application. The pure decoder is called directly
+by that wrapper; it is not a duplicate model.
+
+\subsubsection*{2. Save-policy correctness and a write-free rejection branch}
+Let $E$ be the expected bytes: the saved original bytes when the canonical target
+path equals the document path, and ``absent'' otherwise. The checked equivalence is
+\[
+  \text{conflict} = \text{true}
+  \quad\Longleftrightarrow\quad
+  (\text{overwrite} = \text{false})\ \land\ (\text{existing} \ne E).
+\]
+For arbitrary byte arrays, the proofs cover a changed same-path file, an existing
+Save As destination, a deleted previously saved file, a new absent file, and an
+explicit overwrite. The comparison is against the bytes \emph{already read}; it
+cannot prevent a later race with another writer.
+
+The connection to the real implementation is itself checked:
+\begin{samepage}
+\begin{lstlisting}
+theorem saveDocument_decomposition
+    (doc : Document) (text path : String) (overwrite : Bool) :
+    saveDocument doc text path overwrite = (do
+      let path <- canonical path
+      let existing <- readOptional path
+      checkedSave doc text path existing overwrite) := by
+  rfl
+\end{lstlisting}
+\end{samepage}
+Here the listing writes Lean's left arrow as ASCII \code{<-}. In the source it is
+spelled with the equivalent Lean arrow notation. The proof is definitional: the
+named body unfolds to the existing application code without changing it.
+
+The theorem \code{rejected_save_is_error} establishes, for all its inputs, that
+when the conflict flag is true, \code{checkedSave} is equal as an IO computation
+to throwing the conflict error. The later \code{atomicWrite} operation is absent
+from that branch. This is stronger than proving the Boolean flag alone, but it is
+\emph{not} a proof of the native write routine, nor of atomic compare-and-swap on
+a live filesystem.
+
+\subsubsection*{Successful saves and unchanged reloads}
+\code{prepareSave} encodes the requested text, decodes those bytes, and requires
+the result to contain exactly that text before calling the writer.
+\code{successful_save_certificate} proves a postcondition of the actual
+\code{saveDocument} IO computation: any successful result records bytes which
+decode to that result, contains exactly the input text, and satisfies the text
+limit. The proof observes successful IO execution rather than assuming a writer
+is equivalent to a side-effect-free return.
+
+\code{saved_file_unchanged_reload} then proves that the actual
+\code{openDocument} restores that complete saved record when path resolution
+returns the same path and the native reader returns the recorded bytes unchanged.
+These are explicit IO hypotheses, not a proof of disk hardware. ``Document'' means
+path, text, newline setting, BOM flag and original bytes; it excludes cursor,
+scroll position, undo history and other window state. The save may canonicalize
+format metadata to what the loader infers, while preserving every text character.
+
+\subsubsection*{3. Edited encoding and the BOM prefix}
+For any changed text and a document with its BOM flag set, the result is
+\[
+  [239,187,191]\;{+\!+}\;
+  \operatorname{UTF8}\bigl(\operatorname{replaceLF}(\text{text},\text{newline})\bigr).
+\]
+The numbers are the actual UTF-8 bytes EF BB BF, not just a textual marker.
+\begin{samepage}
+\begin{lstlisting}
+theorem changed_bom_prefix (doc : Document) (text : String)
+    (htext : text ≠ doc.text) (hbom : doc.bom = true) :
+    (encodeDocument doc text).extract 0 3 =
+      ByteArray.mk #[239,187,191] := by
+  rw [changed_bom_encoding doc text htext hbom]
+  exact ByteArray.extract_append_eq_left (by rfl)
+\end{lstlisting}
+\end{samepage}
+Other theorems establish the full encoded-body formula, the formula with no
+inserted BOM when the flag is false, and a size of three bytes plus the encoded
+body length. ``No inserted BOM'' does not mean the user's text cannot itself
+begin with a BOM character. The changed-text hypothesis matters: unchanged text
+takes the original-byte-preserving branch instead.
+
+\subsubsection*{4. Decoder primitives and absent documents}
+\begin{samepage}
+\begin{lstlisting}
+theorem invalid_utf8_rejected (bytes : ByteArray)
+    (h : ¬ bytes.IsValidUTF8) :
+    String.fromUTF8? bytes = none := by
+  simp [String.fromUTF8?, h]
+\end{lstlisting}
+\end{samepage}
+The source also proves that encoding any Lean string and decoding it with
+\code{String.fromUTF8?} returns that string. These are properties of the exact
+primitive used by the editor; they do not yet lift through the full BOM/newline
+processing pipeline. For every path, \code{absent_document_is_empty} proves that
+\code{decodeDocument path none} returns the empty document record with that path.
+It does not prove the operating system accurately reports absence.
+
+\subsubsection*{5. Bounds for the slicing helper}
+For all strings $s$ and natural-number endpoints $a,b$, the proof establishes
+\[
+ \operatorname{length}(\operatorname{charSlice}(s,a,b))
+ = \min\bigl(b\mathbin{-}a,\;\operatorname{length}(s)\mathbin{-}a\bigr),
+\]
+where natural-number subtraction saturates at zero. Corollaries show the slice
+cannot exceed the requested length or the original length, and is empty when
+$b\le a$. The bounds count Unicode scalar characters, not UTF-8 bytes or visual
+grapheme clusters. They concern the actual helper; they are not a proof of the
+other cursor operations. Word navigation has separate proofs below.
+
+\subsubsection*{6. Word-navigation bounds and direction}
+The old index-based loops were replaced with total list operations using the same
+Unicode classifier. For text length $L$ and requested start $i$, forward navigation
+returns an offset in $[\min(i,L),L]$; backward navigation returns an offset in
+$[0,\min(i,L)]$. These bounds hold regardless of the classifier's answers, including
+empty text and out-of-range starting offsets. Termination follows from the total
+list operations. Correct Unicode classification and bracket matching are separate,
+unproved properties.
+
+\subsubsection*{7. Indentation round trips}
+\code{indent_roundtrip} proves, for every string and positive natural number $n$,
+that indenting each line by $n$ spaces and then unindenting by $n$ restores the
+entire string. This includes original tabs, leading spaces, empty lines, Unicode,
+and final newlines. The proof connects a per-line result to the actual line-splitting
+and joining operations. \code{indent_zero} proves that width zero leaves all text
+unchanged; the previous tab-removal bug was corrected. Two corresponding per-line
+results support these whole-text theorems.
+
+\subsubsection*{8. Local-mode and resource gates}
+\code{local_shell_rejected} and \code{local_print_rejected} prove equalities of
+IO computations: with Local mode enabled, the actual mode-parameterized entry
+points are equal to throwing the Local-mode error. Their subprocess/browser
+bodies are not executed. \code{budget_rejects_without_effects} gives the same
+no-body-execution result for a request over its budget. The main app reads its
+mode reference and calls these entry points.
+
+The native reader and writer call the exported Lean \code{nativeFileAllowed}
+function. Its checked connection to \code{fileAllowed} and the file-policy theorems
+establish that accepted metadata respects the size, regular-file and local-volume
+rules. The caller must supply truthful metadata and obey the answer; the native
+code and OS supplying those facts are outside the proof.
+
+The shell accumulator has type \code{BoundedBytes maxShellBytes}, whose record
+contains both the bytes and a proof that their size is within the limit. The actual
+read loop uses \code{appendBounded}; a rejected chunk is not concatenated, and an
+accepted chunk preserves both the exact content and the bound. This is a bound on
+the logical byte buffer, not on all transient/native allocations.
+
+Tcl clipboard routing, widget mutation guards, undo accounting, native descriptor
+operations and error messages are exercised by tests; they have not been given a
+complete formal semantics. The proofs are therefore not a proof that every possible
+app execution is crash-free or cannot communicate externally.
+
+\subsubsection*{Private clipboard and restricted file writes}
+The Local-mode clipboard theorems identify reads and writes with the app-owned
+Lean reference. Cut writes that reference before deleting the selection. The
+Tcl bridge targets the same reference; Tcl clipboard and selection wrappers
+are tested to make zero calls to their replaced OS implementations.
+
+The write-policy classification accepts only explicit document saves or permitted
+preferences persistence. Its native-facing function agrees with that policy and
+rejects unknown purpose tags. Rejected Lean calls return before invoking native
+IO. The C writer calls the policy before opening a writable file. Preferences
+also require the exact home-relative filename and a canonical parsed settings
+record; both exported predicates have proofs. With persistence OFF, the actual
+preferences-store function is identical to returning without doing IO. These
+facts do not yet constitute an exhaustive whole-program write-trace proof.
+
+\subsection{Proof search and trust boundaries}\label{sec:trust}
+The proof search used the installed Lean 4.35.0-rc3 standard library and official
+Lean documentation. Useful ingredients were simplification with \code{simp},
+definitional equality with \code{rfl}, arithmetic reasoning with \code{omega},
+string/byte-array append lemmas and list take/drop length lemmas. No Mathlib
+dependency was needed. The scripts are new proofs of this editor's properties,
+not purported pre-existing proofs of the whole application.
+
+The audit command \texttt{\#print axioms} was run for every public theorem. Its
+reported dependencies are subsets of \code{propext}, \code{Classical.choice} and
+\code{Quot.sound}, Lean's standard logical axioms. No result uses \code{sorry},
+\code{admit}, a new application axiom, \code{native_decide}, or
+\code{Lean.trustCompiler}. The reproducible checker rejects theorem audits
+containing axioms outside that list.
+
+\textbf{This is not a proof of the entire executable.} The kernel checks statements
+about Lean definitions. Runtime correspondence still relies on Lean's compiler
+and runtime, compiled implementations of standard primitives, the handwritten C
+bridge, Tcl/Tk, and macOS. The save-body equality establishes program structure;
+it does not supply a formal filesystem. The certificate does not promise that
+Finder works, that every GUI action is correct, or that arbitrary concurrent
+writes cannot race.
+
+\subsection{Open properties and counterexamples}
+\textbf{``If the saved file is unchanged, reload restores the original.''}
+Now proved for every successful actual Save: with faithful, successful path
+resolution and reading of the saved bytes, the actual Open returns the complete
+saved document and exactly the text supplied to Save. Raw encoding alone still
+has a leading-BOM/carriage-return counterexample, but Save now detects and rejects
+such lossy output before writing. The theorem does not promise disk-write success,
+power-loss recovery, cursor/undo restoration or protection against another writer.
+
+\textbf{``The app never crashes except for OS/native problems.''} Still not
+proved for every Lean application path. The new admission and buffer proofs rule
+out specific oversized operations, and tests show oversized files return errors.
+A whole-app theorem would also need complete callback, state, exception, loop and
+allocation invariants. The current limits are not a reservation of RAM. Native
+allocation failure remains possible even for an admitted request, and an error
+message itself needs memory. The GUI test still aborts during macOS initialization
+in this restricted session, so new desktop behavior remains unconfirmed here.
+
+\textbf{``Data stays on the local machine in Local mode.''} Local mode now
+blocks Shell, Print and remote-volume file contents, and replaces clipboard and selection operations with private app memory. Its Lean routes and write/preferences gates have the component proofs described above.
+This does not establish an absolute machine-wide claim: local folders may be
+cloud-synced, other processes can read files, and OS/native behavior is outside the
+model, including OS paging, crash reports and native file dialogs. Turning Local mode off permits exports again. No network transmission was
+performed to test this policy; remote-volume decisions are checked as policy inputs.
+
+The proposed unconditional 80-character paragraph-fill bound remains false for
+long unbreakable words. \code{PROOF/Counterexamples.lean} records this example, the
+fixed zero-indent case, and the raw-encoder leading-BOM example (now rejected by Save). Evaluated examples are not
+universal proofs and are not used as proof premises.
+
+\subsection{Reproducing and maintaining this document}\label{sec:reproduce}
+From the project directory:
+\begin{samepage}
+\begin{lstlisting}
+python3 SRC/BUILD/check_proofs.py
+python3 SRC/BUILD/build_document.py
+\end{lstlisting}
+\end{samepage}
+The proof checker compiles CODE alone, then SPEC without project proof artifacts,
+then PROOF. It verifies a matching theorem for all 78 named propositions and audits
+their axioms. It writes \code{verification.json} with a statement/proof map and
+SHA-256 hashes of every Lean source and embedded/native dependencies. The full
+audit log is \path{.leanedit-build/proofs/verification.log}. It does not modify the application or rebuild its app bundle.
+
+The document builder rechecks the proofs and runs LaTeX until the table of contents
+and cross-references are current. The manual source is \path{SRC/DOC/LeanEdit.tex}; \path{LeanEdit.tex} at the
+root is a convenience symlink, and \path{LeanEdit.pdf} is the rendered result. Re-run the builder after every document
+revision; subsequent work on this document should deliver a newly compiled PDF
+alongside the updated source.
+
+\textbf{Evidence for this edition.} The current native suite reported 152 passes;
+the 61 baseline assertions are catalogued above. The checker accepted 78 named
+universal theorems. The application source digest is:
+{\small\begin{quote}\path{8b4310f3244dd49315dcf3aadbf2b826da3f2830336bce39c8be2a41046e20cf}\end{quote}}
+The full audit, proof digest and exact toolchain version are in
+\code{verification.json}. These records bind this proof run to its
+source; a later source change requires another check.
+
+\textbf{GUI implementation references.} Tk distinguishes focus from raising a
+window: see \href{https://www.tcl-lang.org/man/tcl9.0.4/TkCmd/focus.html}{Tk focus}.
+Explicit activation is limited to user clicks and document-switch commands.
+The menu is refreshed with \code{-postcommand}; see
+\href{https://www.tcl-lang.org/man/tcl9.0/TkCmd/menu.html}{Tk menu}.
+Its internal name avoids macOS's special \code{.window} suffix so native automatic
+entries do not duplicate the app's document list.
+
+\textbf{Resource and volume references.} Apple's
+\href{https://developer.apple.com/library/archive/qa/nw09/_index.html}{network-volume guidance}
+describes the \code{MNT_LOCAL} metadata check; it is not a test for cloud-sync software.
+The \href{https://www.tcl-lang.org/man/tcl9.0.4/TclLib/Alloc.html}{Tcl allocation manual}
+distinguishes allocations that can panic from attempt variants. The
+\href{https://lean-lang.org/doc/reference/latest/releases/v4.31.0/}{Lean runtime release notes}
+also distinguish allocation errors from panics. These native failure modes are why
+admission limits must not be advertised as eliminating all memory exhaustion.
+
+\subsubsection*{Primary references}
+\begin{itemize}
+\item Local implementation: \path{SRC/LEAN/CODE/LeanEdit.lean}.\\
+Proof module: \path{SRC/LEAN/PROOF/All.lean}.\\
+Audit: \path{.leanedit-build/proofs/verification.log}.
+\item \href{https://lean-lang.org/doc/reference/latest/Tactic-Proofs/Tactic-Reference/}{Lean Reference: Tactic Reference},
+and \href{https://lean-lang.org/doc/reference/latest/ValidatingProofs/}{Validating Proofs}.
+\item \href{https://lean-lang.org/doc/reference/latest/Axioms/}{Lean Reference: Axioms}.
+These explain kernel checking and why native evaluation changes the trust assumptions.
+\item Installed version's \href{https://github.com/leanprover/lean4/blob/v4.35.0-rc3/src/lean/Init/Data/ByteArray/Lemmas.lean}{ByteArray lemmas}
+and \href{https://github.com/leanprover/lean4/blob/v4.35.0-rc3/src/lean/Init/Data/String/Defs.lean}{String definitions}.
+The pinned local compiler, rather than the changing ``latest'' manual, checked the proofs.
+\end{itemize}
+\end{document}

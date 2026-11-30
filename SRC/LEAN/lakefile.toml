@@ -1,0 +1,18 @@
+name = "leanedit"
+version = "1.3.0"
+defaultTargets = ["LeanEditCode"]
+
+[[lean_lib]]
+name = "LeanEditCode"
+roots = ["CODE.LeanEdit"]
+globs = ["CODE.+"]
+
+[[lean_lib]]
+name = "LeanEditSpec"
+roots = ["SPEC.All"]
+globs = ["SPEC.+"]
+
+[[lean_lib]]
+name = "LeanEditProof"
+roots = ["PROOF.All"]
+globs = ["PROOF.+"]

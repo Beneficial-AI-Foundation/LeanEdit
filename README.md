@@ -1,98 +1,171 @@
-# EditorLean
+# LeanEdit
 
-A native text editor with its application logic written in Lean and a small C bridge to Tcl/Tk. The current version is 1.0.4 and targets Apple silicon on macOS 14 or later, x86_64 Linux, and x86_64 Windows (10 1903+ / Server 2022).
+LeanEdit is a native macOS text editor with application logic written in Lean,
+compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
+native desktop widgets. The current version is **1.3.0**.
 
-## Contents
+Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
+Read the [user guide and verification report](LeanEdit.pdf), especially
+Sections 3.2–3.6 for what is proved and what remains open.
 
-- `editor_lean/EditorLean.lean`: editor implementation and native/GUI self-tests.
-- `editor_lean/bridge.c`: Tcl/Tk and POSIX bridge.
-- `editor_lean/EditorLeanProofs.lean`: 21 universal theorems about selected editor operations.
-- `editor_lean/vendor/`: Tcl headers and Tcl/Tk license notices.
-- [EditorLean.pdf](EditorLean.pdf): user guide, test catalogue, and verification report.
-- `EditorLean.tex`: documentation source.
-- [editor_lean/README.txt](editor_lean/README.txt): detailed implementation, build, and diagnostic notes.
+## Download the Mac app
 
-This repository preserves the original `editor_lean/` layout so the build and documentation scripts can run from the repository root. Generated C, build caches, logs, and packaged applications are excluded from version control.
+**[LeanEdit 1.3.0 for Mac — Apple silicon](RELEASES/LeanEdit-AppleSilicon.zip)**
 
-## Build
+Requires macOS 14 or later. Open the ZIP link above and click **Download raw file**
+on GitHub. Unzip the download and open `LeanEdit.app`.
+Sign into GitHub with access to this private repository to download it.
 
-Prerequisites are Lean 4.35.0-rc3, Python 3, Apple Command Line Tools, Homebrew GMP and libuv static libraries, and a Tcl/Tk 9.0.4 runtime bundle. The Tcl/Tk runtime is an external dependency and is not included here. Its directory must contain `libtcl9.0.dylib`, `libtcl9tk9.0.dylib`, `_tcl_data`, `_tk_data`, and `tcl9`.
+The app ZIP and checksum are in the **[RELEASES folder](RELEASES/)** shown in
+the repository file listing above. This folder is the only place we publish app
+packages on GitHub.
+
+## Features
+
+- Multiple document windows, a live Window menu, split panes and explicit activation on editor clicks.
+- Search and replacement, rectangular selections, indentation, paragraph filling, macros and undo.
+- UTF-8 files with BOM/newline handling, save-conflict checks and atomic replacement. Saving rejects output that would change the text when reopened.
+- Local mode, enabled at startup under Preferences: blocks Shell and Print, uses a private clipboard and rejects remote-volume file access.
+- Preferences: **Save preference file: ON/OFF**, default ON. Only wrapping, status visibility, font size and the switch are persisted. No automatic document backups or startup logs.
+- Admission limits: 16 MiB files, 8 MiB editable UTF-8 text, four windows, two panes per window, bounded undo, macros and shell output.
+
+Local mode is an application policy. Other programs and cloud-sync services
+remain outside it. Resource limits reject oversized requests but do not reserve
+RAM or establish whole-application crash freedom.
+
+## Source layout and dependency layers
+
+All project source lives under `SRC/`. Lean files are confined to the three
+subdirectories of `SRC/LEAN/` below. Root build commands and manual sources are
+convenience symlinks; their real files are in `SRC/BUILD/` and `SRC/DOC/`.
+Generated files, external runtime dependencies and preserved history are separate.
+
+| Path | Contents and allowed dependencies |
+| --- | --- |
+| `SRC/LEAN/CODE/` | Implementation; imports neither SPEC nor PROOF |
+| `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | 43 user-facing promises, described with `/--PRIMARY SPEC` |
+| `SRC/LEAN/SPEC/SECONDARY_SPECS/` | 35 supporting specifications plus shared vocabulary, described with `/--SECONDARY SPEC` |
+| `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
+| `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
+| `SRC/TCL/` | Widget/clipboard policy and its tests |
+| `SRC/BUILD/` | Build, verification and test scripts |
+| `SRC/LAUNCH/`, `SRC/ASSETS/` | Launchers and icon source |
+| `SRC/DOC/` | Manual source and supplementary documentation |
+| `verification.json` | Specification-to-proof inventory and source fingerprints |
+
+Start with [the ordered specification catalogue](SRC/LEAN/SPEC/README.md).
+Start with `SPECS_FOR_HUMANS/`; `SECONDARY_SPECS/` holds internal supporting facts.
+Both stay in the SPEC layer and import no proofs. Every specification has a brief
+English description, and the checker enforces its marker and folder. Groups lead with file
+recovery and save safety, then privacy, resources, encoding, editing and navigation.
+Broader unproved goals remain in manual Section 3.2 rather than being presented
+as proved specifications.
+
+Three Lake libraries enforce the intended separation:
 
 ```sh
-python3 editor_lean/build.py --tk-bundle /absolute/path/to/TclTk/Frameworks
+cd SRC/LEAN
+lake build LeanEditCode    # default target: implementation only
+lake build LeanEditSpec    # statements, without project proofs
+lake build LeanEditProof   # all proof modules and the axiom audit
 ```
 
-The build defaults to `~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3`; use `--toolchain` to override it. Without `--tk-bundle`, it looks for a previously packaged Python Editor runtime at `dist/Editor.app/Contents/Frameworks`.
+The native app builder compiles only `CODE/LeanEdit.lean` and the C bridge. It
+never links SPEC or PROOF. Proofs intrinsic to implementation data types (such
+as the bounded buffer invariant) stay with those types and are erased by Lean.
+No binary-size reduction is claimed: the earlier builder also excluded the
+separate proof file.
 
-The script compiles the application, runs native self-tests, signs the bundle locally, and creates `dist/EditorLean.app` and `dist/EditorLean-AppleSilicon.zip`.
+Generated apps belong in `dist/`; build state and generated C in
+`.leanedit-build/`; temporary files in `tmp/`. These are excluded from Git,
+as are Lake build artifacts, private conversation records and historical archives.
 
-### macOS release build (from pinned sources)
+## Build and verify
 
-`editor_lean/release_macos.sh` is the reproducible release build that VeriLib runs (`[platform.macos-arm64]` in `veriapps-build.toml`). It needs only the Xcode Command Line Tools, the Lean toolchain (`$LEAN_TOOLCHAIN`, default `~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3`) and a directory with the pinned source archives `tcl9.0.4-src.tar.gz`, `tk9.0.4-src.tar.gz`, `gmp-6.3.0.tar.xz` and `libuv-v1.53.0-dist.tar.gz` (sha256 in `veriapps-build.toml`); no Homebrew and no network:
+Build on Apple silicon macOS with Python 3 and Pillow, Apple Command Line Tools,
+Lean **4.35.0-rc3**, Homebrew GMP and libuv static libraries, and LaTeX/latexmk.
+The application targets macOS 14 or later. The toolchain defaults to
+`~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3`.
+
+The Tcl/Tk **9.0.4** runtime is an external build dependency, not included in Git.
+Provide `vendor/tcltk-9.0.4/` containing `libtcl9.0.dylib`, `libtcl9tk9.0.dylib`,
+`_tcl_data/`, `_tk_data/` and `tcl9/`; see [vendor/README.md](vendor/README.md).
+The completed app bundles these dependencies and needs no build tools to run.
 
 ```sh
-bash editor_lean/release_macos.sh /path/to/deps /path/to/out
+python3 rebuild.py
 ```
 
-It builds Tcl/Tk 9.0.4 (Aqua) and static GMP and libuv for macOS 14, checks the proofs against `editor_lean/verification.json`, builds the app with `build.py --tcltk-prefix ... --compat-libs ...`, runs the native self-test, signs ad hoc and writes `EditorLean-macos-arm64.zip`. Two runs of the same commit give the same ZIP byte for byte (`SOURCE_DATE_EPOCH` is the commit time; outside a git checkout it must be set).
+This runs process-guard tests, compiles Lean and C, runs native tests, signs and
+verifies the app, creates the ZIP, checks every theorem and its axiom dependencies,
+and compiles the manual. If a local `answers.tex` exists, it also rebuilds that
+private conversation PDF. Temporary files stay in the workspace.
 
-### Linux (x86_64)
-
-Prerequisites are Lean 4.35.0-rc3 (via elan), Python 3, a system C compiler (`cc`), and the X11/Xft/fontconfig development libraries. Tcl/Tk 9.0.4 is not packaged by most distributions, so build it from the official source tarballs into a local prefix:
+Save work and quit the target app before replacing it. The build refuses to
+replace a running app or treat unavailable process inspection as proof it stopped.
+To create a separate app without replacing an existing one:
 
 ```sh
-# from tcl9.0.4/unix and then tk9.0.4/unix
-./configure --prefix=$PWD/../../../tcltk-9.0.4 --enable-shared --disable-zipfs [--enable-xft for Tk]
-make && make install
+python3 rebuild.py --stage-only
 ```
 
-The build defaults to the prefix `.editor-lean-build/tcltk-9.0.4`; use `--tk-bundle /path/to/prefix` to override it.
+The new release path is recorded in `.leanedit-build/last-staged-release.txt`.
+The normal output is `dist/LeanEdit.app`, with `Open LeanEdit.command`,
+`Diagnose LeanEdit.command` and `LeanEdit-AppleSilicon.zip` beside it.
+The prepared 1.3.0 workspace release is in `dist/LeanEdit-1.3.0/`; older apps
+remain untouched when process inspection is unavailable.
+
+To override the runtime or toolchain for an app-only build:
 
 ```sh
-python3 editor_lean/build.py
+python3 SRC/BUILD/build.py --tk-bundle /path/to/runtime --toolchain /path/to/toolchain --stage-only
 ```
 
-This compiles the application, runs the native self-tests, and creates a relocatable tree `dist/EditorLean/` (`bin/`, bundled Tcl/Tk in `lib/`, script libraries in `share/editorlean/`, a `.desktop` file, and `diagnose-editorlean.sh`) plus `dist/EditorLean-linux-x86_64.tar.gz`. The app uses the system X11 libraries and runs under XWayland on Wayland desktops. On Linux, shortcuts use Control and the editor font is the fontconfig `Monospace` family.
-
-### Windows (x86_64)
-
-The release build is one offline PowerShell script that starts from pinned files only (Lean 4.35.0-rc3's Windows release, the Tcl/Tk 9.0.4 source archives, an MSYS2 base snapshot with the CLANG64 clang/lld/MinGW-w64 packages, and the CPython embeddable zip; names and SHA-256 are in the script and in `[platform.windows-x86_64]` of `veriapps-build.toml`):
-
-```powershell
-# all pinned files in C:\deps; Windows Server 2022 or Windows 10 1903+, nothing else installed
-$env:SOURCE_DATE_EPOCH = "<commit time>"
-powershell -ExecutionPolicy Bypass -File editor_lean\release_windows.ps1 -Deps C:\deps -Out C:\out
-```
-
-It checks every input's hash, builds Tcl/Tk from source with MSYS2 CLANG64 (`editor_lean/build_tcltk_windows.sh`; zlib and libtommath are compiled into `tcl90.dll` instead of shipping the prebuilt DLLs from the Tcl archive), checks the proofs against the committed record, and runs `build.py`. That compiles with Lean's own `leanc` (clang, `x86_64-w64-windows-gnu`, UCRT; the MinGW-w64 headers for `bridge.c` come from the CLANG64 sysroot), runs the native self-tests, and writes `dist/EditorLean/` (`EditorLean.exe`, `tcl90.dll`, `tcl9tk90.dll`, script libraries in `lib\`, `licenses\`) plus a deterministic `EditorLean-windows-x86_64.zip`. Two runs in the same work directory (default `C:\elb`) give the same zip byte for byte.
-
-`build.py` alone works too, given the three locations: `python editor_lean\build.py --toolchain <lean> --tk-bundle <tcltk prefix> --mingw-sysroot <msys64>\clang64`.
-
-On Windows, shortcuts use Control, the editor font is Cascadia Mono or Consolas, shell commands run with `cmd.exe /d /s /c`, saves go through `ReplaceFileW` (or `MoveFileExW` for a new file) after resolving links with `GetFinalPathNameByHandleW`, and Print opens the preview in the default browser. `EditorLean.exe` is a GUI program; started from a console it attaches to it, so `EditorLean.exe --self-test | more` shows the report.
+Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
+Version 1.3.0 passes **152 native assertions**, **9 process-guard tests** and
+**78 specification/proof checks**, including all previously established results.
+The checker first compiles CODE alone, then SPEC with no proof artifacts, then
+checks that every named specification has its matching proof and permitted axioms.
+The proofs cover selected editor operations, not the complete native executable.
+They include a postcondition of the actual save operation: whenever it succeeds,
+reopening the same path with the saved bytes restores the entire saved `Document`
+and exactly the supplied text. Filesystem reads/writes must honor their contracts;
+cursor position, undo and other window state are not part of that document.
+Saves that would lose a literal leading BOM or normalize carriage returns fail
+before writing. The earlier byte-preservation and conflict proofs still hold.
+
+Local-mode copy/cut/paste uses one in-memory buffer shared by the process's windows,
+including Tcl clipboard and selection routes. Lean proofs establish those Lean
+routes and the file-write authorization gates; the C/Tcl wiring is tested, not
+formally verified. This is not a whole-program trace proof or a promise about OS
+swap, crash reports, native dialogs, cloud sync or other programs.
+
+Preferences live at
+`~/Library/Preferences/local.productivity.LeanEdit.preferences`.
+Turning persistence OFF writes OFF once while the previous setting is ON, then
+suppresses subsequent preference writes, including after restart. Enabling it
+explicitly permits writing again. A failed transition shows an error; the current
+session still switches OFF, but that choice may not survive restart. The native
+preferences gate requires the fixed filename and a canonical settings record.
+Normal Local-mode GUI file writes are restricted to explicit document saves
+(including their temporary staging files) and authorized preferences. Shell and
+Print remain blocked. Opt-in test/benchmark modes use synthetic temporary files.
+
 ```sh
-python3 editor_lean/check_proofs.py
-dist/EditorLean.app/Contents/MacOS/EditorLean --self-test   # macOS
-dist/EditorLean/bin/EditorLean --self-test                   # Linux
-dist\EditorLean\EditorLean.exe --self-test | more            # Windows
+python3 SRC/BUILD/check_proofs.py
+python3 SRC/BUILD/build_document.py
 ```
 
-On Linux (Arch, GNOME on Wayland via XWayland), 64 native and 20 GUI self-tests pass. On Windows Server 2022 (x86_64), 64 native and 20 GUI self-tests pass on the release build. The macOS build has not been rebuilt or retested since the Linux port; its code paths are kept behind platform checks but are unverified on a Mac.
-
-The proof checker compiles a fresh application import, checks all 21 theorems, audits their axioms, and regenerates `editor_lean/verification.json` and an ignored verification log. The record omits the host platform, so macOS and Linux runs produce the same file. Set `EDITORLEAN_LEAN` to override the Lean executable.
-
-To rebuild the PDF, install a LaTeX distribution with `latexmk` and run:
+Desktop GUI validation remains outstanding in the restricted build session:
+the GUI suite aborts during native macOS initialization. Run it from a desktop
+Terminal against the app you just built; it opens windows and uses the clipboard:
 
 ```sh
-python3 editor_lean/build_document.py
+dist/LeanEdit.app/Contents/MacOS/LeanEdit --gui-self-test
 ```
 
-The GUI self-test must run in a normal logged-in desktop session and uses temporary editor windows and the clipboard:
-
-```sh
-dist/EditorLean.app/Contents/MacOS/EditorLean --gui-self-test
-```
-
-The existing release notes report 64 passing native tests. The diagnostic launcher has been confirmed to work; ordinary Finder activation and the full GUI suite remain unverified. The formal proofs cover selected operations, not the entire editor.
+Lean, Tcl/Tk, GMP and libuv license notices are included in the application.
+Tcl/Tk notices and Tcl headers are also retained in `SRC/NATIVE/vendor/`.
