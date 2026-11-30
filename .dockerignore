@@ -1,0 +1,4 @@
+# Send only the sources to Docker (not dist/ or the local Tcl/Tk build).
+*
+!SRC/
+SRC/LEAN/.lake/
