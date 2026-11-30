@@ -328,14 +328,20 @@ def build_windows(parser, options, toolchain, prefix):
     clang_headers = sorted((sysroot / 'lib/clang').glob('*/include'))
     if not clang_headers:
         parser.error('--mingw-sysroot lacks lib/clang/<version>/include (install its clang).')
-    prefix_map = '-ffile-prefix-map=' + str(ROOT) + '=.'
+    # Source and Lean header paths (lean.h's __FILE__) must not depend on where
+    # the tree or the toolchain lives; leanc spells its include dir with a
+    # lower-case drive letter.
+    lean_dir = str(toolchain)
+    prefix_map = ['-ffile-prefix-map=' + str(ROOT) + '=.',
+                  '-ffile-prefix-map=' + lean_dir + '=lean',
+                  '-ffile-prefix-map=' + lean_dir[:1].lower() + lean_dir[1:] + '=lean']
     bridge = BUILD / 'bridge-windows.o'
-    run(toolchain / 'bin/clang.exe', '--target=x86_64-w64-windows-gnu', '-O2', prefix_map,
+    run(toolchain / 'bin/clang.exe', '--target=x86_64-w64-windows-gnu', '-O2', *prefix_map,
         '-nostdinc', '-isystem', clang_headers[-1], '-isystem', sysroot / 'include',
         '-I', toolchain / 'include', '-I', SOURCE / 'vendor/tcl9.0.4',
         '-c', SOURCE / 'bridge.c', '-o', bridge)
     # No timestamps or build paths in the image: the same inputs give the same bytes.
-    run(toolchain / 'bin/leanc.exe', '-O2', prefix_map,
+    run(toolchain / 'bin/leanc.exe', '-O2', *prefix_map,
         '-o', tree / 'EditorLean.exe', generated / 'EditorLean.c', bridge,
         '-L', prefix / 'lib', '-ltcl90', '-ltcl9tk90',
         '-Wl,--subsystem,windows', '-Wl,--no-insert-timestamp', '-Wl,--build-id=none')
