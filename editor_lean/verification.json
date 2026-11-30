@@ -30,7 +30,7 @@
     "propext"
   ],
   "sha256": {
-    "EditorLean.lean": "8fdc0f64723d2eba393017607e2a2c2dbf4c632c6352784ea04cacc5b6605973",
+    "EditorLean.lean": "eea8ea464bf0a4382b89e389aa4a3aed1758279016e3ddf512e6572cf98fbee4",
     "EditorLeanProofs.lean": "7e9a8c208afbc093c4da2ccb58fcbcd5eda72ddac7810d354d549d9eb95cb4c0"
   }
 }

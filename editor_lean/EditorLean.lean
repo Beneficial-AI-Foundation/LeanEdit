@@ -11,6 +11,7 @@ import Std
 @[extern "editor_tk_loop"] opaque tkLoop : IO Unit
 @[extern "editor_atomic_write"] opaque atomicWrite (path : @& String) (data : @& ByteArray) : IO Unit
 @[extern "editor_is_word"] opaque isWordChar (codepoint : UInt32) : Bool
+@[extern "editor_kill_tree"] opaque killTree (pid : UInt32) : IO Unit
 
 def cmd (args : Array String) : IO Unit := do discard <| tk args
 def script (value : String) : IO Unit := do discard <| tkEval value
@@ -20,17 +21,21 @@ def join (xs : List String) (sep := "\n") : String := String.intercalate sep xs
 def truth (s : String) : Bool := s == "1" || s == "true"
 /- Platform differences are chosen at compile time for the native target. -/
 def onMac : Bool := System.Platform.isOSX
+def onWindows : Bool := System.Platform.isWindows
 /-- Preferred editor fonts on X11, first installed wins. Tk does not apply
     fontconfig's alias preferences, so "Monospace" alone can resolve to a
     Courier clone (e.g. Nimbus Mono PS) even when better faces exist. -/
 def x11MonoFamilies : List String :=
   ["Adwaita Mono","DejaVu Sans Mono","Noto Sans Mono","Liberation Mono","Ubuntu Mono","Cascadia Mono"]
+/-- Preferred editor fonts on Windows; Consolas ships with every supported release. -/
+def windowsMonoFamilies : List String := ["Cascadia Mono","Consolas","Lucida Console"]
 initialize monoFamilyCache : IO.Ref (Option String) ← IO.mkRef none
 def monoFamily : IO String := do
   if onMac then return "Menlo"
   if let some family := (← monoFamilyCache.get) then return family
   let installed ← words (← tk #["font","families"])
-  let family := (x11MonoFamilies.find? installed.contains).getD "Monospace"
+  let family := if onWindows then (windowsMonoFamilies.find? installed.contains).getD "Courier New"
+    else (x11MonoFamilies.find? installed.contains).getD "Monospace"
   monoFamilyCache.set (some family)
   return family
 /-- Tk font description; the family is braced so multi-word names parse. -/
@@ -39,7 +44,7 @@ def monoFont (size : Nat) : IO String := return "{" ++ (← monoFamily) ++ "} " 
     STRING target, which garbles non-ASCII text copied from Wayland/GTK/Qt
     apps; request UTF8_STRING first and fall back for owners without it. -/
 def selectionGet (args : Array String) : IO String := do
-  if onMac then return ← tk args
+  if onMac || onWindows then return ← tk args
   try tk (args ++ #["-type","UTF8_STRING"]) catch _ => tk args
 /-- Modifiers that trigger editor shortcuts. Tk's Command modifier is the
     macOS Command key only on aqua; on X11 it is an unrelated modifier bit. -/
@@ -522,15 +527,34 @@ def bookmark (id : String) (go extend : Bool) : IO Unit := do
     textCmd id #["see",target]
   else textCmd id #["mark","set",mark,"insert"]
 
+/-- Stop a shell command and everything it started. POSIX shells run in their
+    own session (setsid), so killing the child ends its process group; Windows
+    has no process groups here, so the bridge terminates the process tree. -/
+def stopShell (child : RunningChild) : IO Unit :=
+  if onWindows then killTree child.pid else child.kill
+
 def cancelOperation (id : String) : IO Unit := do
   let w ← getWindow id
-  if let some job := w.job then try job.child.kill catch _ => pure ()
+  if let some job := w.job then try stopShell job.child catch _ => pure ()
   change id fun c => {c with recording:=false,replaying:=false,repeatLeft:=0,job:=none}
   deselect id
 
+/-- Windows runs shell commands as `cmd.exe /d /s /c "command"`, so quotes,
+    pipes, redirections and %VARIABLES% keep cmd's meaning. Lean's Windows
+    spawn escapes each argument for C runtime parsing (\"), which cmd does not
+    understand, but writes the program name verbatim inside quotes; the switches
+    and the command therefore follow the program name. The native self-tests
+    run quoted, redirected and failing commands through this path. -/
+def shellProgram (command : String) : String :=
+  if onWindows then "cmd.exe\" /d /s /c \"" ++ command else "/bin/sh"
+def shellArgs (command : String) : Array String := if onWindows then #[] else #["-c",command]
+
+/-- Windows programs end lines with CRLF; the editor keeps LF in memory. -/
+def shellText (s : String) : String := if onWindows then s.replace "\r\n" "\n" else s
+
 def launchShell (command input : String) (cwd : Option System.FilePath := none) : IO (RunningChild × Task (Except IO.Error IO.Process.Output)) := do
   let spawnArgs : IO.Process.SpawnArgs := {
-    cmd:="/bin/sh",args:=#["-c",command],
+    cmd:=shellProgram command,args:=shellArgs command,
     cwd:=cwd,
     stdin:=.piped,stdout:=.piped,stderr:=.piped,setsid:=true}
   let (stdin,child) ← (← IO.Process.spawn spawnArgs).takeStdin
@@ -542,7 +566,7 @@ def launchShell (command input : String) (cwd : Option System.FilePath := none) 
     let stdout ← IO.ofExcept output.get
     -- A command may legitimately exit without consuming all of its input.
     try IO.ofExcept writer.get catch _ => pure ()
-    return {exitCode,stdout,stderr} : IO IO.Process.Output) .dedicated
+    return {exitCode,stdout:=shellText stdout,stderr:=shellText stderr} : IO IO.Process.Output) .dedicated
   return (child,task)
 
 def startShell (id command : String) (filter inline : Bool) : IO Unit := do
@@ -954,6 +978,10 @@ def printText (id : String) : IO Unit := do
   let html := path.toString++".html"
   IO.FS.rename path html
   if onMac then discard <| IO.Process.output {cmd:="/usr/bin/open",args:=#[html]}
+  else if onWindows then
+    -- Explorer hands the file to the default browser and exits.
+    let child ← IO.Process.spawn {cmd:="explorer.exe",args:=#[html],stdin:=.null,stdout:=.null,stderr:=.null}
+    discard <| IO.asTask child.wait .dedicated
   else
     -- xdg-open may hand the file to a browser that inherits its pipes, so
     -- detach completely instead of collecting output; reap it in the background.
@@ -1243,28 +1271,45 @@ def selfTests : IO Unit := do
     expectFailure "invalid destination does not damage original" (atomicWrite (path++"/missing") "bad".toUTF8)
     check "failed save preserves bytes" ((← IO.FS.readFile path) == "new file")
     let link := path++"-symlink"
-    discard <| IO.Process.output {cmd:="ln",args:=#["-s",path,link]}
-    try
-      let doc ← openDocument link
-      discard <| saveDocument doc "through link" link
-      check "symlink save changes target" ((← IO.FS.readFile path) == "through link")
-      check "symlink survives save" ((← tk #["file","type",link]) == "link")
-    finally IO.FS.removeFile link
-    discard <| IO.Process.output {cmd:="chmod",args:=#["640",path]}
-    let doc ← openDocument path
-    discard <| saveDocument doc "mode kept" path
-    check "file permissions survive save" ((← tk #["expr",← tk #["file","attributes",path,"-permissions"]]) == "416")
+    if onWindows then
+      -- Symbolic links need Developer Mode or administrator rights on Windows.
+      let (_,task) ← launchShell s!"mklink \"{link}\" \"{path}\"" ""
+      discard <| IO.ofExcept task.get
+    else discard <| IO.Process.output {cmd:="ln",args:=#["-s",path,link]}
+    if !onWindows || (← (System.FilePath.mk link).pathExists) then
+      try
+        let doc ← openDocument link
+        discard <| saveDocument doc "through link" link
+        check "symlink save changes target" ((← IO.FS.readFile path) == "through link")
+        check "symlink survives save" ((← tk #["file","type",link]) == "link")
+      finally IO.FS.removeFile link
+    else IO.println "SKIP: symlink save (this Windows account may not create symbolic links)"
+    if onWindows then
+      -- Windows has attributes and ACLs instead of mode bits; ReplaceFileW keeps both.
+      cmd #["file","attributes",path,"-hidden","1"]
+      let doc ← openDocument path
+      discard <| saveDocument doc "attributes kept" path
+      check "file attributes survive save" ((← tk #["file","attributes",path,"-hidden"]) == "1" && (← IO.FS.readFile path) == "attributes kept")
+      cmd #["file","attributes",path,"-hidden","0"]
+    else
+      discard <| IO.Process.output {cmd:="chmod",args:=#["640",path]}
+      let doc ← openDocument path
+      discard <| saveDocument doc "mode kept" path
+      check "file permissions survive save" ((← tk #["expr",← tk #["file","attributes",path,"-permissions"]]) == "416")
   finally
     if ← temp.pathExists then IO.FS.removeFile temp
-  let large := String.ofList (List.replicate 200000 'x')
-  let (_,task) ← launchShell "cat; printf error >&2" large
+  -- The same three shell checks, written for cmd.exe on Windows.
+  let large := if onWindows then String.join (List.replicate 2000 (String.ofList (List.replicate 99 'x') ++ "\n"))
+    else String.ofList (List.replicate 200000 'x')
+  let (_,task) ← launchShell (if onWindows then "findstr \"^\" & (<nul set /p \"=error\") 1>&2 & exit 0" else "cat; printf error >&2") large
   let out ← IO.ofExcept task.get
   check "async shell drains large input and both output streams" (out.stdout == large && out.stderr == "error" && out.exitCode == 0)
-  let (child,task) ← launchShell "sleep 20" ""
-  child.kill
+  let started ← IO.monoMsNow
+  let (child,task) ← launchShell (if onWindows then "ping -n 21 127.0.0.1 >nul" else "sleep 20") ""
+  stopShell child
   discard <| IO.ofExcept task.get
-  check "shell cancellation reaps process group" (← IO.hasFinished task)
-  let (_,task) ← launchShell "printf failure >&2; exit 7" ""
+  check "shell cancellation reaps process group" ((← IO.hasFinished task) && (!onWindows || (← IO.monoMsNow) - started < 10000))
+  let (_,task) ← launchShell (if onWindows then "(<nul set /p \"=failure\") 1>&2 & exit 7" else "printf failure >&2; exit 7") ""
   let out ← IO.ofExcept task.get
   check "shell captures failure status" (out.exitCode == 7 && out.stderr == "failure")
   IO.println s!"{← testsPassed.get} native Lean tests passed."
@@ -1332,8 +1377,10 @@ def guiTests : IO Unit := do
   check "GUI Lean callback and macro replay" ((← contents id) == "XXabc")
   install id {text:="input"}
   dispatch id "select_all" #[]
-  startShell id "tr a-z A-Z" true false
-  for _ in [0:200] do
+  startShell id (if onWindows then "powershell -NoProfile -Command \"[Console]::Out.Write([Console]::In.ReadToEnd().ToUpper())\""
+    else "tr a-z A-Z") true false
+  -- PowerShell can take a few seconds to start on a cold Windows machine.
+  for _ in [0:(if onWindows then 2000 else 200)] do
     if (← getWindow id).job.isNone then break
     IO.sleep 10; cmd #["update"]
   check "GUI asynchronous shell filter" ((← contents id) == "INPUT" && (← getWindow id).job.isNone)
