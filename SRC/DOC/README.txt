@@ -22,6 +22,16 @@ shows messages only in Terminal. Atomic saves use temporary files beside the tar
 These are component proofs; C/Tcl/macOS behavior, paging, crash reports, other
 programs and cloud sync are not verified. Desktop GUI validation is outstanding.
 
+LINUX AND WINDOWS
+The same 1.3.0 sources build for x86_64 Linux (X11/XWayland) and x86_64 Windows.
+There, shortcuts use Control, the editor uses an installed monospace font, and
+Print opens the preview in the default browser. Preferences are stored in
+~/.config/leanedit.preferences (Linux) or %APPDATA%\LeanEdit.preferences (Windows).
+In Local mode, network and FUSE file systems (Linux) and UNC paths and network
+drives (Windows) are remote volumes. Windows shell commands run with cmd.exe.
+Run the self-tests with: bin/LeanEdit --self-test (Linux) or
+LeanEdit.exe --self-test | more (Windows).
+
 HISTORICAL RELEASE NOTES (behaviors below may be superseded by 1.3.0)
 
 LeanEdit 1.2.2 — the NEdit-style editor rewritten in Lean
