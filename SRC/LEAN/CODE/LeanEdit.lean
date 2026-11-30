@@ -768,11 +768,14 @@ def bookmark (id : String) (go extend : Bool) : IO Unit := do
     textCmd id #["see",target]
   else textCmd id #["mark","set",mark,"insert"]
 
-/-- Stop a shell command and everything it started. POSIX shells run in their
-    own session (setsid), so killing the child ends its process group; Windows
-    has no process groups here, so the bridge terminates the process tree. -/
+/-- Stop a shell command and everything it started. Shell commands run in their
+    own session (setsid), so on Linux the bridge kills that whole process group:
+    Child.kill signals only the shell, and a command it did not exec (Debian's
+    dash keeps `yes x` as a grandchild) would survive, keep the output pipes open
+    and block the readers. Windows has no process groups here, so the bridge
+    terminates the process tree. macOS keeps Max's Child.kill. -/
 def stopShell (child : RunningChild) : IO Unit :=
-  if onWindows then killTree child.pid else child.kill
+  if onMac then child.kill else killTree child.pid
 
 def cancelOperation (id : String) : IO Unit := do
   let w ← getWindow id

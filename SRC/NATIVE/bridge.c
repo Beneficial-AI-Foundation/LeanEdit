@@ -711,8 +711,9 @@ fail:;
     unlinkat(dir,temp,0); close(dir);
     return failure(strerror(error));
 }
-/* POSIX counterpart of the Windows process-tree kill; the Lean code uses
-   Child.kill on the setsid process group there instead. */
+/* POSIX counterpart of the Windows process-tree kill: a shell command runs in
+   its own session (setsid), so its pid is also its process group id. Used on
+   Linux; on macOS the Lean code keeps Child.kill. */
 lean_object *editor_kill_tree(uint32_t root) {
     if (kill(-(pid_t)root, SIGKILL) < 0 && kill((pid_t)root, SIGKILL) < 0) return failure(strerror(errno));
     return lean_io_result_mk_ok(lean_box(0));

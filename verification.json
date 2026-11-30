@@ -488,7 +488,7 @@
     }
   },
   "sha256": {
-    "SRC/LEAN/CODE/LeanEdit.lean": "3ef389cb747510fd7c49171a4677e6eeee42d19fadd4fdba3d3dfb4508fbf8ce",
+    "SRC/LEAN/CODE/LeanEdit.lean": "01d947c94d058a7fbb1408a0faa5f517332c41f5553411cae1e3995cba6bf163",
     "SRC/LEAN/PROOF/All.lean": "0168cae4d7d9fac92e247be36c47b2881249fa946a38d72106dd63de683b8885",
     "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
     "SRC/LEAN/PROOF/Editing.lean": "2900036ecad7be98cc6513042d844d58eeb43c65d8817a83ec01cf92ac30e80f",
@@ -521,7 +521,7 @@
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/SaveSafety.lean": "2be5c9869483d904165ed073a6f4a3fd81d967b13ce4fdfb53d7a6d67b0131fc",
     "SRC/LEAN/lakefile.toml": "a444c6473d5fb68bbbc9fb07a3b23ca23fdf595a8991946eb01b1aaa551ad3ac",
     "SRC/LEAN/lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47",
-    "SRC/NATIVE/bridge.c": "0fca7f0c3bcc6b26ed58a072d868676600e4c9a1450eca8024da1ad7ca7d308e",
+    "SRC/NATIVE/bridge.c": "b9036b294b166dfd1284bcefb10ffa2dad4f7742534d8da398645cb435369d09",
     "SRC/TCL/resource_guard.tcl": "b121e923352d119123f63f80b827ba7e27acf9a2ec34350dc18ca798cc80bbba",
     "SRC/TCL/resource_guard_tests.tcl": "21ea6f611201bc54949b76ee325ff9e3c5564b8e65248b033050303a7fc09a0f"
   }
