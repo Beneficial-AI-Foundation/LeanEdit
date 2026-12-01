@@ -1,5 +1,5 @@
-import SPEC.SPECS_FOR_HUMANS.SaveSafety
-import SPEC.SECONDARY_SPECS.SaveSafety
+import SPEC.SPECS_FOR_HUMANS.Correctness.SaveSafety
+import SPEC.SECONDARY_SPECS.Correctness.SaveSafety
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 
@@ -54,5 +54,13 @@ theorem rejected_save_is_error : LeanEditSpec.rejected_save_is_error := by
   intro doc text path existing overwrite h
   change (if saveConflict doc path existing overwrite then _ else _) = _
   simp [h]
+
+theorem save_conflict_protection : LeanEditSpec.save_conflict_protection := by
+  unfold LeanEditSpec.save_conflict_protection
+  exact ⟨rejected_save_is_error, conflict_iff, same_path_conflict_iff, save_as_existing_conflicts, deleted_file_conflicts⟩
+
+theorem save_conflict_admission : LeanEditSpec.save_conflict_admission := by
+  unfold LeanEditSpec.save_conflict_admission
+  exact ⟨new_file_allowed, explicit_overwrite_allowed⟩
 
 end LeanEditProofs

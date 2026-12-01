@@ -1,5 +1,5 @@
-import SPEC.SPECS_FOR_HUMANS.Navigation
-import SPEC.SECONDARY_SPECS.Navigation
+import SPEC.SPECS_FOR_HUMANS.Correctness.Navigation
+import SPEC.SECONDARY_SPECS.Correctness.Navigation
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 
@@ -63,5 +63,9 @@ theorem word_navigation_bounded : LeanEditSpec.word_navigation_bounded := by
   cases forward
   · exact Nat.le_trans (word_backward_bounds text offset) (Nat.min_le_right _ _)
   · exact (word_forward_bounds text offset).2
+
+theorem word_navigation_safety : LeanEditSpec.word_navigation_safety := by
+  unfold LeanEditSpec.word_navigation_safety
+  exact ⟨word_navigation_bounded, word_forward_bounds, word_backward_bounds⟩
 
 end LeanEditProofs

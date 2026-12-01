@@ -1,5 +1,5 @@
-import SPEC.SPECS_FOR_HUMANS.Resources
-import SPEC.SECONDARY_SPECS.Resources
+import SPEC.SPECS_FOR_HUMANS.Stability.Resources
+import SPEC.SECONDARY_SPECS.Stability.Resources
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 
@@ -72,5 +72,13 @@ theorem bounded_append_size : LeanEditSpec.bounded_append_size := by
   have bound := out.within
   rw [bounded_append_content limit buffer out chunk h, ByteArray.size_append] at bound
   exact bound
+
+theorem file_admission_safety : LeanEditSpec.file_admission_safety := by
+  unfold LeanEditSpec.file_admission_safety
+  exact ⟨oversized_file_rejected, special_file_rejected⟩
+
+theorem bounded_shell_output : LeanEditSpec.bounded_shell_output := by
+  unfold LeanEditSpec.bounded_shell_output
+  exact ⟨bounded_append_rejects, bounded_append_content, bounded_append_size⟩
 
 end LeanEditProofs

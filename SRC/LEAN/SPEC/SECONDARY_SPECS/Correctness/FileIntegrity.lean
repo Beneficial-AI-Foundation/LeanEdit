@@ -1,5 +1,5 @@
 import CODE.LeanEdit
-import SPEC.SECONDARY_SPECS.Definitions
+import SPEC.SECONDARY_SPECS.Correctness.Definitions
 
 /-!
 # Supporting specifications: FileIntegrity
@@ -107,5 +107,47 @@ may change the world; no effect-free-write assumption is made.
 def lossless_writer_result : Prop :=
   ∀ (writer : String → ByteArray → IO Unit) (doc : Document) (text path : String) (saved : Document), IOCompletes (saveLosslessWith writer doc text path) saved → ∃ bytes, saved.original = some bytes ∧ decodeDocumentData path (some bytes) = .ok saved ∧ saved.text = text ∧ saved.path = path
 
+
+/--SECONDARY SPEC
+Once the app has successfully interpreted a file's contents as a document, preparing it
+for saving without edits reproduces the original file contents exactly.
+-/
+def loaded_unchanged_bytes : Prop :=
+  ∀ (path : String) (raw : ByteArray) (doc : Document)
+    (_h : decodeDocumentData path (some raw) = .ok doc),
+    encodeDocument doc doc.text = raw
+
+/--SECONDARY SPEC
+Once the app has successfully interpreted a file, preparing that document for saving and
+interpreting the prepared contents again without edits restores the same document. These
+steps are guaranteed; reading or writing the actual file may still fail.
+-/
+def unchanged_reload_io : Prop :=
+  ∀ (path : String) (raw : ByteArray) (doc : Document)
+    (_h : decodeDocumentData path (some raw) = .ok doc),
+    decodeDocument path (some (encodeDocument doc doc.text)) = pure doc
+
+/--SECONDARY SPEC
+After Save succeeds, the resulting document contains the exact text you asked to save,
+within its size limit, together with the file contents needed to restore the complete
+saved document.
+-/
+def successful_save_certificate : Prop :=
+  ∀ (doc : Document) (text path : String) (overwrite : Bool) (saved : Document), IOCompletes (saveDocument doc text path overwrite) saved → ∃ bytes, saved.original = some bytes ∧ decodeDocumentData saved.path (some bytes) = .ok saved ∧ saved.text = text ∧ saved.text.utf8ByteSize ≤ maxTextBytes
+
+/--SECONDARY SPEC
+If Save succeeds and the computer later correctly reads the unchanged file at the same
+location, opening it restores the saved document exactly. This includes its text, file
+contents, location, optional format label and line-break settings, but not cursor
+position or Undo history.
+-/
+def saved_file_unchanged_reload : Prop :=
+  ∀ (doc : Document) (text path : String) (overwrite : Bool) (saved : Document)
+    (bytes : ByteArray) (before resolved read : Void IO.RealWorld),
+    IOCompletes (saveDocument doc text path overwrite) saved →
+    saved.original = some bytes →
+    canonical saved.path before = .ok saved.path resolved →
+    readOptional saved.path resolved = .ok (some bytes) read →
+    openDocument saved.path before = .ok saved read
 
 end LeanEditSpec

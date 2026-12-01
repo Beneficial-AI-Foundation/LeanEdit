@@ -40,4 +40,30 @@ def slice_reversed_empty : Prop :=
   ∀ (text : String) (first last : Nat) (_h : last ≤ first),
     charSlice text first last = ""
 
+/--SECONDARY SPEC
+When working out where to move by one word, the app chooses a position within the text
+or at its end.
+-/
+def word_navigation_bounded : Prop :=
+  ∀ (text : String) (offset : Nat) (forward : Bool),
+    wordBoundary text offset forward ≤ text.length
+
+/--SECONDARY SPEC
+When working out a forward move by one word, the app chooses a position between the
+starting point and the end of the text. A starting point beyond the text is treated as
+its end.
+-/
+def word_forward_bounds : Prop :=
+  ∀ (text : String) (offset : Nat),
+    min offset text.length ≤ wordBoundary text offset true ∧
+    wordBoundary text offset true ≤ text.length
+
+/--SECONDARY SPEC
+When working out a backward move by one word, the app never chooses a position to the
+right of the starting point. A starting point beyond the text is treated as its end.
+-/
+def word_backward_bounds : Prop :=
+  ∀ (text : String) (offset : Nat),
+    wordBoundary text offset false ≤ min offset text.length
+
 end LeanEditSpec

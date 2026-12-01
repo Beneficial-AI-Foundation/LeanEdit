@@ -164,3 +164,33 @@ import PROOF.Navigation
 #print axioms LeanEditProofs.preferences_path_fixed
 #check (LeanEditProofs.preferences_payload_valid : LeanEditSpec.preferences_payload_valid)
 #print axioms LeanEditProofs.preferences_payload_valid
+
+-- Merged primary promises; each component remains independently audited.
+#check (LeanEditProofs.indentation_preserves_text : LeanEditSpec.indentation_preserves_text)
+#print axioms LeanEditProofs.indentation_preserves_text
+#check (LeanEditProofs.edited_file_format : LeanEditSpec.edited_file_format)
+#print axioms LeanEditProofs.edited_file_format
+#check (LeanEditProofs.save_and_reload_preserves_document : LeanEditSpec.save_and_reload_preserves_document)
+#print axioms LeanEditProofs.save_and_reload_preserves_document
+#check (LeanEditProofs.unedited_document_roundtrip : LeanEditSpec.unedited_document_roundtrip)
+#print axioms LeanEditProofs.unedited_document_roundtrip
+#check (LeanEditProofs.word_navigation_safety : LeanEditSpec.word_navigation_safety)
+#print axioms LeanEditProofs.word_navigation_safety
+#check (LeanEditProofs.save_conflict_protection : LeanEditSpec.save_conflict_protection)
+#print axioms LeanEditProofs.save_conflict_protection
+#check (LeanEditProofs.save_conflict_admission : LeanEditSpec.save_conflict_admission)
+#print axioms LeanEditProofs.save_conflict_admission
+#check (LeanEditProofs.local_clipboard_isolation : LeanEditSpec.local_clipboard_isolation)
+#print axioms LeanEditProofs.local_clipboard_isolation
+#check (LeanEditProofs.authorized_file_writes_only : LeanEditSpec.authorized_file_writes_only)
+#print axioms LeanEditProofs.authorized_file_writes_only
+#check (LeanEditProofs.preferences_persistence_control : LeanEditSpec.preferences_persistence_control)
+#print axioms LeanEditProofs.preferences_persistence_control
+#check (LeanEditProofs.preferences_content_and_location : LeanEditSpec.preferences_content_and_location)
+#print axioms LeanEditProofs.preferences_content_and_location
+#check (LeanEditProofs.local_shell_and_print_rejected : LeanEditSpec.local_shell_and_print_rejected)
+#print axioms LeanEditProofs.local_shell_and_print_rejected
+#check (LeanEditProofs.file_admission_safety : LeanEditSpec.file_admission_safety)
+#print axioms LeanEditProofs.file_admission_safety
+#check (LeanEditProofs.bounded_shell_output : LeanEditSpec.bounded_shell_output)
+#print axioms LeanEditProofs.bounded_shell_output
