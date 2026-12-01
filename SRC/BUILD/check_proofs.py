@@ -44,7 +44,7 @@ def inspect_consolidation(modules, specs):
         assert len(group) >= 2 and bodies[name] == ' ∧ '.join(group), ('Merge must be an exact conjunction', name)
         assert all('.SECONDARY_SPECS.' in specs[member] for member in group), (name, 'Components must be internal')
     # The CSV is an optional local deliverable; when present it must match source.
-    csv_path = ROOT / 'leanedit_specs.csv'
+    csv_path = ROOT / 'specs.csv'
     if csv_path.exists():
         with csv_path.open(newline='', encoding='utf-8') as stream:
             rows = list(csv.reader(stream))

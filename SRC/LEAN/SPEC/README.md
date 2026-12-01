@@ -12,7 +12,7 @@ The canonical directory is `SRC/LEAN/SPEC/` (singular). It contains four categor
 Each category contains `SPECS_FOR_HUMANS/` for **18 user-facing guarantees** and
 `SECONDARY_SPECS/` for **74 supporting contracts**. Their descriptions begin with
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC`, respectively. The CSV
-[`leanedit_specs.csv`](../../../leanedit_specs.csv) lists each primary guarantee
+[`specs.csv`](../../../specs.csv) lists each primary guarantee
 once, alongside its Lean name, with higher-level guarantees first within each topic.
 Four shared vocabulary definitions live in
 [Correctness/SECONDARY_SPECS/Definitions.lean](Correctness/SECONDARY_SPECS/Definitions.lean)
