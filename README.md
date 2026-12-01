@@ -46,8 +46,8 @@ Generated files, external runtime dependencies and preserved history are separat
 | `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | Primary guarantees, grouped into Security, Privacy, Stability and Correctness |
 | `SRC/LEAN/SPEC/SECONDARY_SPECS/` | Supporting contracts and shared vocabulary, grouped into the same four categories |
 | `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
+| `SRC/LEAN/TCL/` | Widget/clipboard policy and its tests; inside the Lake project because CODE includes them with `include_str` |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
-| `SRC/TCL/` | Widget/clipboard policy and its tests |
 | `SRC/BUILD/` | Build, verification and test scripts |
 | `SRC/LAUNCH/`, `SRC/ASSETS/` | Launchers and icon source |
 | `SRC/DOC/` | Manual source and supplementary documentation |

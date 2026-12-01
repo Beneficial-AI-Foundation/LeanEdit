@@ -999,7 +999,7 @@ def shortcuts : Array (String × Array String) := #[
 
 -- Tk's %A substitution quotes a command argument, not an expression operand.
 -- Receive it in a procedure first so expr sees a variable instead of raw text.
-def resourceGuardScript : String := include_str "../../TCL/resource_guard.tcl"
+def resourceGuardScript : String := include_str "../TCL/resource_guard.tcl"
 
 def initializePolicy : IO Unit := do
   script resourceGuardScript
@@ -1584,7 +1584,7 @@ def selfTests : IO Unit := do
   check "Tcl budget counts UTF-8 bytes, including NUL" ((← tk #["::leanedit::byteLength","α😀\u0000"]) == "7")
   check "dialog input limit rejects oversize values" (!(truth (← tk #["::leanedit::entryAllowed",String.ofList (List.replicate 65537 'x')])))
 
-  for name in ← words (← tkEval (include_str "../../TCL/resource_guard_tests.tcl")) do check name true
+  for name in ← words (← tkEval (include_str "../TCL/resource_guard_tests.tcl")) do check name true
   expectFailure "Tcl errors cross FFI safely" (cmd #["not_an_editor_command"])
   check "nested delimiter forward" (delimiter "a(b(c)d)e" 1 == some 7)
   check "nested delimiter backward" (delimiter "a(b(c)d)e" 7 == some 1)
