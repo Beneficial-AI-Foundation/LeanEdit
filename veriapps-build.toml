@@ -43,7 +43,8 @@ steps = [
 
 # The Lean code the certificate is about: the Lake project in SRC/LEAN. CODE is the
 # implementation (the only module compiled into the app), SPEC the statements (user
-# promises in SPECS_FOR_HUMANS, supporting facts in SECONDARY_SPECS), PROOF the proofs.
+# promises in SPECS_FOR_HUMANS, supporting facts in SECONDARY_SPECS, each split into
+# Security, Privacy, Stability and Correctness; SPEC.All imports them all), PROOF the proofs.
 [lean]
 src_dir = "SRC/LEAN"
 modules = ["CODE.LeanEdit", "SPEC.All", "PROOF.All", "PROOF.Counterexamples"]

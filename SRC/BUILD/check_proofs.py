@@ -19,12 +19,12 @@ AUDIENCES = ('SPECS_FOR_HUMANS', 'SECONDARY_SPECS')
 
 def inspect_consolidation(modules, specs):
     """Reject dropped/weakened contracts, incomplete merges and stale human rows."""
-    catalogue = json.loads((LEAN_SOURCE / 'SPEC/catalogue.json').read_text())
+    catalogue = json.loads((LEAN_SOURCE / 'SPEC/catalogue.json').read_text(encoding='utf-8'))
     bodies, descriptions = {}, {}
     for module, (path, _) in modules.items():
         if not module.startswith('SPEC.'):
             continue
-        source = path.read_text()
+        source = path.read_text(encoding='utf-8')
         for name, body in re.findall(r'^def (\w+) : Prop :=\s*(.*?)(?=\n/--|\nend LeanEditSpec)', source, re.M | re.S):
             bodies[name] = ' '.join(body.split())
         if '.SPECS_FOR_HUMANS.' in module:
@@ -170,7 +170,7 @@ def main():
         assert found <= permitted, (name, found - permitted)
     dependencies = [path for path, _ in modules.values()]
     dependencies += [SOURCE / p for p in ['NATIVE/bridge.c', 'TCL/resource_guard.tcl', 'TCL/resource_guard_tests.tcl', 'LEAN/lakefile.toml', 'LEAN/lean-toolchain', 'LEAN/SPEC/catalogue.json', 'BUILD/check_proofs.py']]
-    catalogue = json.loads((LEAN_SOURCE / 'SPEC/catalogue.json').read_text())
+    catalogue = json.loads((LEAN_SOURCE / 'SPEC/catalogue.json').read_text(encoding='utf-8'))
     evidence = {
         'toolchain': toolchain, 'specification_count': len(specs), 'theorem_count': len(proofs),
         'primary_specification_count': sum('.SPECS_FOR_HUMANS.' in m for m in specs.values()),

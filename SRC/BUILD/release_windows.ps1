@@ -153,7 +153,8 @@ Invoke-Checked 'lean --version' { & (Join-Path $Lean 'bin\lean.exe') --version }
 Step 'Copying the source tree'
 $Src = Join-Path $Work 'src'
 Copy-Tree (Join-Path $Source 'SRC') (Join-Path $Src 'SRC')
-foreach ($file in 'verification.json', 'LICENSE', 'README.md') {
+# specs.csv: check_proofs.py checks it against the primary specifications when present.
+foreach ($file in 'verification.json', 'specs.csv', 'LICENSE', 'README.md') {
     if (Test-Path (Join-Path $Source $file)) { Copy-Item (Join-Path $Source $file) $Src }
 }
 
