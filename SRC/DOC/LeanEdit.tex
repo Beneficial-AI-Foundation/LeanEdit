@@ -24,7 +24,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\textcolor{ink}{LeanEdit}}
 \fancyhead[R]{\small User guide, tests and verification}
-\fancyfoot[L]{\small 27 November 2026}
+\fancyfoot[L]{\small 30 November 2026}
 \fancyfoot[R]{\small\thepage\ / \pageref*{LastPage}}
 \renewcommand{\headrulewidth}{0.3pt}
 \setcounter{tocdepth}{2}
@@ -35,7 +35,7 @@
     {≠}{{$\ne$}}1 {∧}{{$\land$}}1 {↔}{{$\leftrightarrow$}}1 {¬}{{$\neg$}}1}
 \title{An editor written in Lean}
 \author{LeanEdit project}
-\date{27 November 2026}
+\date{30 November 2026}
 \begin{document}
 \thispagestyle{empty}
 {\small\sffamily\color{teal!65!black} PRODUCTIVITY TOOLS\par}
@@ -44,12 +44,12 @@
 \vspace{7pt}
 {\large User guide, test catalogue and first formal proofs\par}
 \vspace{5pt}
-LeanEdit 1.3.0 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 27 November 2026
+LeanEdit 1.3.0 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 30 November 2026
 \vspace{8pt}\hrule\vspace{8pt}
 \note{\textbf{Current status.} LeanEdit 1.3.0 adds Local mode (on at startup),
 lossless-save checks, private clipboard routing, settings-only preferences and file-write gates.
 There are \textbf{152 native test assertions}, \textbf{9 build-guard tests}, and
-\textbf{78 checked Lean theorems}. These are selected component proofs, not a
+\textbf{92 checked Lean theorems}. These are selected component proofs, not a
 whole-app crash-freedom or machine-wide confidentiality theorem. Desktop GUI
 validation remains unavailable in this restricted session.}
 \tableofcontents
@@ -61,8 +61,9 @@ are described in Section~\ref{sec:reproduce}.}
 
 \section{User guide}\label{sec:guide}
 \subsection{Starting and using the editor}
-\textbf{This session's release:} \path{dist/LeanEdit-1.3.0/LeanEdit.app}, with
-\code{Open LeanEdit.command} beside it. The existing \path{dist/LeanEdit.app}
+\textbf{This session's release:}\\
+\path{dist/LeanEdit-Graphite-jwzkrgfh/LeanEdit.app}.
+Use \code{Open LeanEdit.command} beside it. The existing \path{dist/LeanEdit.app}
 is the previous release. Process inspection is blocked here, so that existing
 application was not replaced. Launch the new version explicitly.
 
@@ -134,7 +135,7 @@ from the workspace root:
 python3 rebuild.py
 \end{verbatim}
 This compiles Lean to C and a native application, runs 152 native tests and
-nine build-guard tests, checks 78 universal theorems and their axioms, and
+nine build-guard tests, checks 92 universal theorems and their axioms, and
 compiles both this manual and the conversation record. The normal output is
 \path{dist/LeanEdit.app} with an adjacent ZIP and launchers. Build prerequisites
 and override options are listed in \path{README.md}.
@@ -352,7 +353,7 @@ widgets, the private clipboard, and window/pane limits are exercised by the GUI 
 
 \begin{samepage}
 \begin{lstlisting}
-dist/LeanEdit-1.3.0/LeanEdit.app/Contents/MacOS/LeanEdit --self-test
+dist/LeanEdit-Graphite-jwzkrgfh/LeanEdit.app/Contents/MacOS/LeanEdit --self-test
 \end{lstlisting}
 \end{samepage}
 
@@ -497,7 +498,7 @@ Section~\ref{sec:tests}; related properties may overlap.
 \item In Local mode, the proved copy/cut/paste routes use a private app clipboard; Shell and Print cannot run.
 \item Turning preference saving OFF stops subsequent preference writes; the preferences payload contains only settings, never document or clipboard text.
 \end{itemize}
-The 78 proofs also cover write permissions, save conflicts, original-byte
+The 92 proofs also cover write permissions, save conflicts, original-byte
 preservation, encoding, resource checks, indentation and navigation. They are
 component guarantees: the native bridge, Tcl/Tk and macOS remain trusted, and
 whole-app crash freedom and machine-wide privacy are not proved.
@@ -514,30 +515,49 @@ with a fresh import path. Implementation type invariants remain in CODE; Lean
 erases their proof terms. The prior build also excluded its separate proof file,
 so this refactor does not claim a measured reduction in binary size.
 
-\textbf{Primary promises versus supporting statements.} Within SPEC,
-\path{SPECS_FOR_HUMANS/} contains 43 user-facing specifications. Each description
-immediately preceding its declaration begins with \code{/--PRIMARY SPEC}.
-\path{SECONDARY_SPECS/} contains 35 supporting specifications, marked
-\code{/--SECONDARY SPEC}, plus four shared vocabulary definitions. For example,
-whole-document indentation recovery is primary; its single-line lemmas are
-secondary. A primary promise stays primary even when it helps prove another
-promise. All 78 declarations are preserved exactly, and all proof code stays in
-PROOF. The checker enforces matching folders and markers and records the
-classification in \code{verification.json}.
+\textbf{Primary promises versus supporting statements.} The specification
+layer has four category folders: \path{Security/},
+\path{Privacy/}, \path{Stability/} and \path{Correctness/}. Each contains
+\path{SPECS_FOR_HUMANS/} and \path{SECONDARY_SPECS/}. Across these folders,
+18 user-facing specifications have descriptions marked \code{/--PRIMARY SPEC};
+74 supporting contracts use \code{/--SECONDARY SPEC}. Four shared vocabulary
+definitions live under Correctness. The previous 43 human entries are consolidated
+into 14 exact conjunctions plus four distinct original statements. Their 39 component
+contracts move to SECONDARY\_SPECS, retaining their original names and proofs.
+All 78 original proposition bodies are unchanged; the 14 conjunctions bring the
+audit to 92 proofs. This shortens the human catalogue without losing guarantees.
 
-The specification catalogue is grouped by importance: file recovery, save safety,
-Local-mode privacy, file-write privacy, resource limits, encoding, editing and navigation. Each group
-and every one of its 78 statements has a short English explanation in the Lean
-source. Proofs use those named statements directly; the original 51 propositions retain their assumptions and conclusions, with 27 stronger or additional statements. Whole-app stability and
-machine-wide privacy remain open goals rather than new claimed guarantees.
+The checker enforces original proposition fingerprints, complete and exact merge
+membership, matching description markers, module reachability and CSV/source
+agreement. The preservation rules are recorded in \path{SRC/LEAN/SPEC/catalogue.json};
+\code{verification.json} records the resulting inventory and evidence.
+
+Security has 2 primary guarantees and 5 supporting contracts; Privacy has 4 and 20;
+Stability has 3 and 11; Correctness has 9 and 38. For example, the merged navigation
+spec says forward results lie between the effective starting point and the text's
+end, while backward results lie between the beginning and that starting point.
+Endpoints are included, and a start beyond the text is treated as the end. This
+proves position bounds and direction, not linguistic word recognition or every
+GUI cursor action. All English descriptions were reviewed against their formal
+conditions; supplied permission flags and file metadata remain trusted inputs.
+
+These categories do not assert whole-program network isolation, crash freedom,
+or that every allocation fits available RAM. Fixed size limits neither measure
+nor reserve RAM; allocator overhead, copies and runtime/widget state consume
+additional memory. Native allocation failure checks do not verify the Lean and
+Tcl/Tk allocators. Stronger guarantees require allocator accounting and reservation
+contracts, and native/runtime/OS assumptions or verification. Local mode currently
+rejects even explicitly selected remote volumes. Preference saving has its own
+switch; Local mode does not disable it. The proposed unified Privacy mode is not
+an existing guarantee. See \path{SRC/LEAN/SPEC/README.md} for the full scope.
 
 
 The audit module \code{SRC/LEAN/PROOF/All.lean} imports the grouped proofs,
 which prove the named propositions in \code{SRC/LEAN/SPEC/}. The statements
-import the real application in \code{SRC/LEAN/CODE/LeanEdit.lean}. There are \textbf{78 named universal theorems} (43 primary promises and 35 supporting statements): the original 51 and 27 additions
-covering successful saves, private clipboard routes, write permissions and
-preferences. Private supporting lemmas are excluded from this count. Every
-previous theorem was rechecked after these changes.
+import the real application in \code{SRC/LEAN/CODE/LeanEdit.lean}. There are \textbf{92 named universal theorems}: 18 primary guarantees and
+74 supporting contracts. These include all 78 original propositions and 14 new
+conjunctions. Private helper lemmas are excluded from this count. Every previous
+theorem was rechecked after these changes.
 
 \Needspace{10\baselineskip}
 \subsubsection*{1. Exact byte preservation}
@@ -786,7 +806,7 @@ python3 SRC/BUILD/build_document.py
 \end{lstlisting}
 \end{samepage}
 The proof checker compiles CODE alone, then SPEC without project proof artifacts,
-then PROOF. It verifies a matching theorem for all 78 named propositions and audits
+then PROOF. It verifies a matching theorem for all 92 named propositions and audits
 their axioms. It writes \code{verification.json} with a statement/proof map and
 SHA-256 hashes of every Lean source and embedded/native dependencies. The full
 audit log is \path{.leanedit-build/proofs/verification.log}. It does not modify the application or rebuild its app bundle.
@@ -798,7 +818,7 @@ revision; subsequent work on this document should deliver a newly compiled PDF
 alongside the updated source.
 
 \textbf{Evidence for this edition.} The current native suite reported 152 passes;
-the 61 baseline assertions are catalogued above. The checker accepted 78 named
+the 61 baseline assertions are catalogued above. The checker accepted 92 named
 universal theorems. The application source digest is:
 {\small\begin{quote}\path{8b4310f3244dd49315dcf3aadbf2b826da3f2830336bce39c8be2a41046e20cf}\end{quote}}
 The full audit, proof digest and exact toolchain version are in

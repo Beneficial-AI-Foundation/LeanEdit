@@ -1,5 +1,7 @@
-import SPEC.SPECS_FOR_HUMANS.Privacy
-import SPEC.SECONDARY_SPECS.Privacy
+import SPEC.Security.SPECS_FOR_HUMANS.ExportPolicy
+import SPEC.Privacy.SPECS_FOR_HUMANS.Clipboard
+import SPEC.Security.SECONDARY_SPECS.ExportPolicy
+import SPEC.Privacy.SECONDARY_SPECS.Clipboard
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 
@@ -75,5 +77,13 @@ theorem tcl_private_clipboard_clear : LeanEditSpec.tcl_private_clipboard_clear :
   unfold LeanEditSpec.tcl_private_clipboard_clear
   intro unused
   rfl
+
+theorem local_clipboard_isolation : LeanEditSpec.local_clipboard_isolation := by
+  unfold LeanEditSpec.local_clipboard_isolation
+  exact ⟨local_clipboard_read, local_clipboard_write, local_copy_private, local_cut_private⟩
+
+theorem local_shell_and_print_rejected : LeanEditSpec.local_shell_and_print_rejected := by
+  unfold LeanEditSpec.local_shell_and_print_rejected
+  exact ⟨local_shell_rejected, local_print_rejected⟩
 
 end LeanEditProofs

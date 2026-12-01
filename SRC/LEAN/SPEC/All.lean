@@ -1,4 +1,6 @@
-import SPEC.SPECS_FOR_HUMANS.All
-import SPEC.SECONDARY_SPECS.All
+import SPEC.Security.All
+import SPEC.Privacy.All
+import SPEC.Stability.All
+import SPEC.Correctness.All
 
-/-! Complete specification inventory: user promises and supporting statements. -/
+/-! Complete inventory, organized by guarantee category. -/

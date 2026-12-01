@@ -1,5 +1,5 @@
-import SPEC.SPECS_FOR_HUMANS.FileIntegrity
-import SPEC.SECONDARY_SPECS.FileIntegrity
+import SPEC.Correctness.SPECS_FOR_HUMANS.FileIntegrity
+import SPEC.Correctness.SECONDARY_SPECS.FileIntegrity
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 
@@ -189,5 +189,13 @@ theorem saved_file_unchanged_reload : LeanEditSpec.saved_file_unchanged_reload :
   simp [withBudget, admitted, bound]
   rfl
 
+
+theorem save_and_reload_preserves_document : LeanEditSpec.save_and_reload_preserves_document := by
+  unfold LeanEditSpec.save_and_reload_preserves_document
+  exact ⟨successful_save_certificate, saved_file_unchanged_reload⟩
+
+theorem unedited_document_roundtrip : LeanEditSpec.unedited_document_roundtrip := by
+  unfold LeanEditSpec.unedited_document_roundtrip
+  exact ⟨loaded_unchanged_bytes, unchanged_reload_io⟩
 
 end LeanEditProofs

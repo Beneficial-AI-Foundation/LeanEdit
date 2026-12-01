@@ -43,8 +43,10 @@ Generated files, external runtime dependencies and preserved history are separat
 | Path | Contents and allowed dependencies |
 | --- | --- |
 | `SRC/LEAN/CODE/` | Implementation; imports neither SPEC nor PROOF |
-| `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | 43 user-facing promises, described with `/--PRIMARY SPEC` |
-| `SRC/LEAN/SPEC/SECONDARY_SPECS/` | 35 supporting specifications plus shared vocabulary, described with `/--SECONDARY SPEC` |
+| `SRC/LEAN/SPEC/Security/` | Local-mode export and remote-volume restrictions |
+| `SRC/LEAN/SPEC/Privacy/` | Clipboard isolation, authorized saves and settings persistence |
+| `SRC/LEAN/SPEC/Stability/` | Resource admission and bounded buffers |
+| `SRC/LEAN/SPEC/Correctness/` | Save/reload, save conflicts, encoding, editing and navigation |
 | `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
 | `SRC/TCL/` | Widget/clipboard policy and its tests |
@@ -53,13 +55,19 @@ Generated files, external runtime dependencies and preserved history are separat
 | `SRC/DOC/` | Manual source and supplementary documentation |
 | `verification.json` | Specification-to-proof inventory and source fingerprints |
 
-Start with [the ordered specification catalogue](SRC/LEAN/SPEC/README.md).
-Start with `SPECS_FOR_HUMANS/`; `SECONDARY_SPECS/` holds internal supporting facts.
-Both stay in the SPEC layer and import no proofs. Every specification has a brief
-English description, and the checker enforces its marker and folder. Groups lead with file
-recovery and save safety, then privacy, resources, encoding, editing and navigation.
-Broader unproved goals remain in manual Section 3.2 rather than being presented
-as proved specifications.
+Start with [the specification catalogue and its explicit limitations](SRC/LEAN/SPEC/README.md).
+Each category has `SPECS_FOR_HUMANS/` (18 primary promises overall) and
+`SECONDARY_SPECS/` (74 supporting statements plus shared vocabulary). Their
+`/--PRIMARY SPEC` and `/--SECONDARY SPEC` markers are enforced by the checker.
+The 43 former primary specs are consolidated into 18 guarantees using 14 exact
+conjunctions and four unchanged primary statements. All 78 original proposition
+bodies and proofs are preserved, with merged components now internal contracts.
+The checker enforces the preservation catalogue and CSV/source agreement.
+SPEC imports no project proofs;
+`verification.json` records each statement's category and kind.
+Whole-app network isolation, crash freedom and allocations within available RAM
+remain unproved. Local mode and preference persistence are separate controls;
+see the catalogue for differences from the proposed Privacy mode policy.
 
 Three Lake libraries enforce the intended separation:
 
@@ -126,7 +134,8 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 ## Verification
 
 Version 1.3.0 passes **152 native assertions**, **9 process-guard tests** and
-**78 specification/proof checks**, including all previously established results.
+**92 specification/proof checks**: 18 primary guarantees and 74 supporting
+contracts, including all 78 previously established propositions.
 The checker first compiles CODE alone, then SPEC with no proof artifacts, then
 checks that every named specification has its matching proof and permitted axioms.
 The proofs cover selected editor operations, not the complete native executable.

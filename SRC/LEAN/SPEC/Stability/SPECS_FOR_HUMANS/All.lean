@@ -1,0 +1,1 @@
+import SPEC.Stability.SPECS_FOR_HUMANS.Resources

@@ -1,5 +1,5 @@
-import SPEC.SPECS_FOR_HUMANS.Editing
-import SPEC.SECONDARY_SPECS.Editing
+import SPEC.Correctness.SPECS_FOR_HUMANS.Editing
+import SPEC.Correctness.SECONDARY_SPECS.Editing
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 
@@ -84,5 +84,9 @@ theorem indent_roundtrip : LeanEditSpec.indent_roundtrip := by
   simp only [List.map_map, Function.comp_def, indent_line_roundtrip _ n hn]
   apply String.toList_inj.mp
   simp [lines, String.toList_split_char, String.toList_intercalate, Function.comp_def, List.intercalate_splitOn]
+
+theorem indentation_preserves_text : LeanEditSpec.indentation_preserves_text := by
+  unfold LeanEditSpec.indentation_preserves_text
+  exact ⟨indent_roundtrip, indent_zero⟩
 
 end LeanEditProofs

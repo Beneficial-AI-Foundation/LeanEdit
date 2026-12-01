@@ -1,5 +1,5 @@
-import SPEC.SPECS_FOR_HUMANS.FilePrivacy
-import SPEC.SECONDARY_SPECS.FilePrivacy
+import SPEC.Privacy.SPECS_FOR_HUMANS.FilePrivacy
+import SPEC.Privacy.SECONDARY_SPECS.FilePrivacy
 import Init.Data.ByteArray.Lemmas
 import Init.Data.String.Lemmas
 
@@ -74,5 +74,17 @@ theorem preferences_payload_valid : LeanEditSpec.preferences_payload_valid := by
     change (bytes.data == (encodePreferences p).data) = true at h
     exact ByteArray.ext (eq_of_beq h)
   next => contradiction
+
+theorem authorized_file_writes_only : LeanEditSpec.authorized_file_writes_only := by
+  unfold LeanEditSpec.authorized_file_writes_only
+  exact ⟨write_permission_classification, other_file_writes_rejected, unrequested_document_write_rejected⟩
+
+theorem preferences_persistence_control : LeanEditSpec.preferences_persistence_control := by
+  unfold LeanEditSpec.preferences_persistence_control
+  exact ⟨preferences_default_on, actual_preferences_off_no_write, disabled_preferences_write_rejected⟩
+
+theorem preferences_content_and_location : LeanEditSpec.preferences_content_and_location := by
+  unfold LeanEditSpec.preferences_content_and_location
+  exact ⟨preferences_payload_only, preferences_path_fixed, preferences_payload_valid⟩
 
 end LeanEditProofs
