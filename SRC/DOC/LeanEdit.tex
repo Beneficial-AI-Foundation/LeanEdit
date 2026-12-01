@@ -516,9 +516,10 @@ erases their proof terms. The prior build also excluded its separate proof file,
 so this refactor does not claim a measured reduction in binary size.
 
 \textbf{Primary promises versus supporting statements.} The specification
-layer has four category folders: \path{Security/},
-\path{Privacy/}, \path{Stability/} and \path{Correctness/}. Each contains
-\path{SPECS_FOR_HUMANS/} and \path{SECONDARY_SPECS/}. Across these folders,
+layer has two top-level folders: \path{SPECS_FOR_HUMANS/} and
+\path{SECONDARY_SPECS/}. Each contains four category folders:
+\path{Security/}, \path{Privacy/}, \path{Stability/} and \path{Correctness/}.
+Across these folders,
 18 user-facing specifications have descriptions marked \code{/--PRIMARY SPEC};
 74 supporting contracts use \code{/--SECONDARY SPEC}. Four shared vocabulary
 definitions live under Correctness. The previous 43 human entries are consolidated

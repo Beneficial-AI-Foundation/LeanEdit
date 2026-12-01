@@ -1,5 +1,5 @@
-import SPEC.Correctness.SPECS_FOR_HUMANS.Navigation
-import SPEC.Correctness.SECONDARY_SPECS.Navigation
+import SPEC.SPECS_FOR_HUMANS.Correctness.Navigation
+import SPEC.SECONDARY_SPECS.Correctness.Navigation
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 

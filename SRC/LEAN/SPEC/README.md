@@ -1,21 +1,22 @@
-# Specifications by guarantee category
+# Specifications by audience and guarantee category
 
-The canonical directory is `SRC/LEAN/SPEC/` (singular). It contains four categories:
+The canonical directory is `SRC/LEAN/SPEC/` (singular). Its top-level folders are
+`SPECS_FOR_HUMANS/` and `SECONDARY_SPECS/`. Each contains the same four categories:
 
 | Category | Existing guarantees | Primary | Secondary |
 | --- | --- | ---: | ---: |
-| [Security](Security/) | Local-mode rejection of Shell, Print and remote-volume file access; supporting export gates. | 2 | 5 |
-| [Privacy](Privacy/) | Private clipboard routes, explicit-save authorization, and settings-only preference writes. | 4 | 20 |
-| [Stability](Stability/) | Resource admission limits, regular-file checks and bounded shell-output accumulation. | 3 | 11 |
-| [Correctness](Correctness/) | Exact save/reload, conflict handling, encoding, editing and navigation. | 9 | 38 |
+| [Security](SPECS_FOR_HUMANS/Security/) | Local-mode rejection of Shell, Print and remote-volume file access; supporting export gates. | 2 | 5 |
+| [Privacy](SPECS_FOR_HUMANS/Privacy/) | Private clipboard routes, explicit-save authorization, and settings-only preference writes. | 4 | 20 |
+| [Stability](SPECS_FOR_HUMANS/Stability/) | Resource admission limits, regular-file checks and bounded shell-output accumulation. | 3 | 11 |
+| [Correctness](SPECS_FOR_HUMANS/Correctness/) | Exact save/reload, conflict handling, encoding, editing and navigation. | 9 | 38 |
 
-Each category contains `SPECS_FOR_HUMANS/` for **18 user-facing guarantees** and
-`SECONDARY_SPECS/` for **74 supporting contracts**. Their descriptions begin with
+`SPECS_FOR_HUMANS/` contains **18 user-facing guarantees**;
+`SECONDARY_SPECS/` contains **74 supporting contracts**. Their descriptions begin with
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC`, respectively. The CSV
 [`specs.csv`](../../../specs.csv) lists each primary guarantee
 once, alongside its Lean name, with higher-level guarantees first within each topic.
 Four shared vocabulary definitions live in
-[Correctness/SECONDARY_SPECS/Definitions.lean](Correctness/SECONDARY_SPECS/Definitions.lean)
+[SECONDARY_SPECS/Correctness/Definitions.lean](SECONDARY_SPECS/Correctness/Definitions.lean)
 and are not counted as specification/proof pairs.
 
 ## Consolidation without lost guarantees
@@ -50,12 +51,13 @@ bodies, not English wording. English was separately reviewed against the actual
 quantifiers, conditions and conclusions, including supplied permissions and metadata.
 
 Proof code stays in `../PROOF/`; CODE imports neither SPEC nor PROOF, and SPEC
-imports no project proofs. Each category has an `All.lean` entry point, as does each
-primary/secondary subfolder; `SPEC.All` collects all four categories.
+imports no project proofs. Each audience folder and each category within it has an
+`All.lean` entry point; `SPEC.All` collects both audience folders. Within each audience,
+the category imports are ordered Security, Privacy, Stability, Correctness.
 
 ## Security: proved gates and broader goals
 
-[ExportPolicy.lean](Security/SPECS_FOR_HUMANS/ExportPolicy.lean) proves that Local
+[ExportPolicy.lean](SPECS_FOR_HUMANS/Security/ExportPolicy.lean) proves that Local
 mode rejects the actual Shell and Print entry points before running their bodies,
 and that its file-admission policy rejects metadata marked non-local. Native
 callers and volume metadata are trusted.
@@ -70,8 +72,8 @@ assigned an invented meaning.
 
 ## Privacy: authorized writes and settings
 
-[Clipboard.lean](Privacy/SPECS_FOR_HUMANS/Clipboard.lean) covers in-memory clipboard
-operations in Local mode. [FilePrivacy.lean](Privacy/SPECS_FOR_HUMANS/FilePrivacy.lean)
+[Clipboard.lean](SPECS_FOR_HUMANS/Privacy/Clipboard.lean) covers in-memory clipboard
+operations in Local mode. [FilePrivacy.lean](SPECS_FOR_HUMANS/Privacy/FilePrivacy.lean)
 covers the real Lean write gates and settings serialization: document writes
 require Save authorization; preferences use a fixed path and canonical settings
 payload with no document, clipboard, search or path fields.
@@ -88,7 +90,7 @@ native dialogs and other software are outside these component contracts.
 
 ## Stability: bounds, not available-RAM or crash-freedom proofs
 
-[Resources.lean](Stability/SPECS_FOR_HUMANS/Resources.lean) proves that the guarded
+[Resources.lean](SPECS_FOR_HUMANS/Stability/Resources.lean) proves that the guarded
 IO action is not executed when its declared budget is exceeded, rejects oversized
 and non-regular files, and bounds successful shell-output appends. Fixed limits
 are admission policies, not measurements or reservations of available RAM.
@@ -107,7 +109,7 @@ These gaps are not hidden behind a theorem that assumes its own desired result.
 
 ## Correctness: successful save and unchanged reload
 
-[FileIntegrity.lean](Correctness/SPECS_FOR_HUMANS/FileIntegrity.lean) connects the
+[FileIntegrity.lean](SPECS_FOR_HUMANS/Correctness/FileIntegrity.lean) connects the
 real save and open operations: after a successful Save, a later open that resolves
 to the same canonical path and faithfully reads the unchanged saved bytes returns
 the entire saved `Document`, including exactly the text supplied to Save, original
@@ -115,10 +117,10 @@ bytes, BOM and newline metadata. Cursor, undo and window state are not part of
 `Document`. Native writes and OS reads remain trusted; disk failures or intervening
 changes do not satisfy the theorem's assumptions.
 
-Other topics are [SaveSafety](Correctness/SPECS_FOR_HUMANS/SaveSafety.lean),
-[Encoding](Correctness/SPECS_FOR_HUMANS/Encoding.lean),
-[Editing](Correctness/SPECS_FOR_HUMANS/Editing.lean) and
-[Navigation](Correctness/SPECS_FOR_HUMANS/Navigation.lean).
+Other topics are [SaveSafety](SPECS_FOR_HUMANS/Correctness/SaveSafety.lean),
+[Encoding](SPECS_FOR_HUMANS/Correctness/Encoding.lean),
+[Editing](SPECS_FOR_HUMANS/Correctness/Editing.lean) and
+[Navigation](SPECS_FOR_HUMANS/Correctness/Navigation.lean).
 
 ## Verification
 

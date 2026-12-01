@@ -1,6 +1,4 @@
-import SPEC.Security.All
-import SPEC.Privacy.All
-import SPEC.Stability.All
-import SPEC.Correctness.All
+import SPEC.SPECS_FOR_HUMANS.All
+import SPEC.SECONDARY_SPECS.All
 
-/-! Complete inventory, organized by guarantee category. -/
+/-! Complete inventory, organized by audience and then guarantee category. -/

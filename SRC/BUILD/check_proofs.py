@@ -14,6 +14,7 @@ SOURCE = ROOT / 'SRC'
 LEAN_SOURCE = SOURCE / 'LEAN'
 LEAN = Path(os.environ.get('LEANEDIT_LEAN', str(Path.home() / '.elan/toolchains/leanprover--lean4---v4.35.0-rc3/bin/lean')))
 CATEGORIES = ('Security', 'Privacy', 'Stability', 'Correctness')
+AUDIENCES = ('SPECS_FOR_HUMANS', 'SECONDARY_SPECS')
 
 
 def inspect_consolidation(modules, specs):
@@ -58,7 +59,7 @@ def inspect_consolidation(modules, specs):
                 name = row[3]
                 assert name in primary and name not in seen, ('Missing or duplicate CSV name', name)
                 assert row[2] == descriptions[name], ('Stale CSV description', name)
-                assert specs[name].split('.')[1] == category, ('Wrong CSV category', name)
+                assert specs[name].split('.')[2] == category, ('Wrong CSV category', name)
                 seen.add(name)
             else:
                 assert not row[3], row
@@ -84,13 +85,17 @@ def inspect_layers():
             elif layer == 'SPEC':
                 assert not dependency.startswith('PROOF.'), (module, dependency)
         if layer == 'SPEC':
-            assert relative == Path('SPEC/All.lean') or relative.parts[1] in CATEGORIES, (module, 'specification category')
+            if relative != Path('SPEC/All.lean'):
+                assert relative.parts[1] in AUDIENCES, (module, 'specification audience')
+                if len(relative.parts) == 3:
+                    assert relative.name == 'All.lean', (module, 'audience entry point')
+                else:
+                    assert len(relative.parts) == 4 and relative.parts[2] in CATEGORIES, (module, 'specification category')
             assert not re.search(r'^(?:private\s+)?(?:theorem|axiom)\b', source, re.M), module
             declarations = re.findall(r'^def (\w+)\b', source, re.M)
             if declarations:
-                assert len(relative.parts) == 4 and relative.parts[2] in {
-                    'SPECS_FOR_HUMANS', 'SECONDARY_SPECS'}, (module, 'specification folder')
-                marker = ('PRIMARY SPEC' if relative.parts[2] == 'SPECS_FOR_HUMANS'
+                assert len(relative.parts) == 4 and relative.parts[1] in AUDIENCES, (module, 'specification folder')
+                marker = ('PRIMARY SPEC' if relative.parts[1] == 'SPECS_FOR_HUMANS'
                           else 'SECONDARY SPEC')
                 for name in declarations:
                     assert re.search(r'/--' + marker + r'\n(?:(?!-/).)*-/\s*\ndef '
@@ -104,7 +109,9 @@ def inspect_layers():
                 proofs[name] = module
         modules[module] = (path, imports)
     assert set(specs) == set(proofs), 'Every specification must have exactly one matching theorem'
-    assert {module.split('.')[1] for module in specs.values()} == set(CATEGORIES), 'Every category must contain specifications'
+    for audience in AUDIENCES:
+        assert {module.split('.')[2] for module in specs.values()
+                if module.split('.')[1] == audience} == set(CATEGORIES), ('Every audience must contain all four categories', audience)
     inspect_consolidation(modules, specs)
     return modules, specs, proofs
 
@@ -167,8 +174,8 @@ def main():
         'preserved_original_specification_count': len(catalogue['original_specifications']),
         'merged_primary_specifications': catalogue['merged_primary_specifications'],
         'category_counts': {category: {
-            'primary': sum(m.startswith('SPEC.' + category + '.SPECS_FOR_HUMANS.') for m in specs.values()),
-            'secondary': sum(m.startswith('SPEC.' + category + '.SECONDARY_SPECS.') for m in specs.values())
+            'primary': sum(m.startswith('SPEC.SPECS_FOR_HUMANS.' + category + '.') for m in specs.values()),
+            'secondary': sum(m.startswith('SPEC.SECONDARY_SPECS.' + category + '.') for m in specs.values())
         } for category in CATEGORIES},
         'theorems': sorted(proofs), 'axioms': sorted(permitted),
         'layers_checked': ['CODE imports neither SPEC nor PROOF', 'SPEC imports no PROOF',
@@ -180,7 +187,7 @@ def main():
                            'merged primary guarantees are exact conjunctions of their components',
                            'the local CSV, when present, matches every primary guarantee'],
         'specifications': {name: {'statement': specs[name], 'proof': proofs[name],
-                                  'category': specs[name].split('.')[1],
+                                  'category': specs[name].split('.')[2],
                                   'kind': 'primary' if '.SPECS_FOR_HUMANS.' in specs[name] else 'secondary'} for name in specs},
         'sha256': {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in sorted(dependencies)}}

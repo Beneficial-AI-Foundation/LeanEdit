@@ -204,603 +204,601 @@
   ],
   "specifications": {
     "indent_line_roundtrip": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Editing",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Editing",
       "proof": "PROOF.Editing",
       "category": "Correctness",
       "kind": "secondary"
     },
     "indent_line_zero": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Editing",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Editing",
       "proof": "PROOF.Editing",
       "category": "Correctness",
       "kind": "secondary"
     },
     "indent_roundtrip": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Editing",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Editing",
       "proof": "PROOF.Editing",
       "category": "Correctness",
       "kind": "secondary"
     },
     "indent_zero": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Editing",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Editing",
       "proof": "PROOF.Editing",
       "category": "Correctness",
       "kind": "secondary"
     },
     "changed_bom_size": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Encoding",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Encoding",
       "proof": "PROOF.Encoding",
       "category": "Correctness",
       "kind": "secondary"
     },
     "changed_bom_encoding": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Encoding",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Encoding",
       "proof": "PROOF.Encoding",
       "category": "Correctness",
       "kind": "secondary"
     },
     "changed_no_bom_encoding": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Encoding",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Encoding",
       "proof": "PROOF.Encoding",
       "category": "Correctness",
       "kind": "secondary"
     },
     "changed_bom_prefix": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Encoding",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Encoding",
       "proof": "PROOF.Encoding",
       "category": "Correctness",
       "kind": "secondary"
     },
     "unchanged_reload": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "decode_records_original": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "successful_decode_io": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "unchanged_bytes": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "unchanged_without_original": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "utf8_roundtrip": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "prepared_save_reloads": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "prepared_save_preserves_text": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "prepared_save_remembers_bytes": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "decoded_document_path": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "lossless_writer_result": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "loaded_unchanged_bytes": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "unchanged_reload_io": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "successful_save_certificate": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "saved_file_unchanged_reload": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.FileIntegrity",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
       "kind": "secondary"
     },
     "slice_length": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Navigation",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
       "category": "Correctness",
       "kind": "secondary"
     },
     "slice_bounded": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Navigation",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
       "category": "Correctness",
       "kind": "secondary"
     },
     "slice_no_growth": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Navigation",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
       "category": "Correctness",
       "kind": "secondary"
     },
     "slice_reversed_empty": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Navigation",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
       "category": "Correctness",
       "kind": "secondary"
     },
     "word_navigation_bounded": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Navigation",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
       "category": "Correctness",
       "kind": "secondary"
     },
     "word_forward_bounds": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Navigation",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
       "category": "Correctness",
       "kind": "secondary"
     },
     "word_backward_bounds": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.Navigation",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
       "category": "Correctness",
       "kind": "secondary"
     },
     "saveDocument_decomposition": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.SaveSafety",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.SaveSafety",
       "proof": "PROOF.SaveSafety",
       "category": "Correctness",
       "kind": "secondary"
     },
     "rejected_save_is_error": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.SaveSafety",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.SaveSafety",
       "proof": "PROOF.SaveSafety",
       "category": "Correctness",
       "kind": "secondary"
     },
     "conflict_iff": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.SaveSafety",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.SaveSafety",
       "proof": "PROOF.SaveSafety",
       "category": "Correctness",
       "kind": "secondary"
     },
     "same_path_conflict_iff": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.SaveSafety",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.SaveSafety",
       "proof": "PROOF.SaveSafety",
       "category": "Correctness",
       "kind": "secondary"
     },
     "save_as_existing_conflicts": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.SaveSafety",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.SaveSafety",
       "proof": "PROOF.SaveSafety",
       "category": "Correctness",
       "kind": "secondary"
     },
     "deleted_file_conflicts": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.SaveSafety",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.SaveSafety",
       "proof": "PROOF.SaveSafety",
       "category": "Correctness",
       "kind": "secondary"
     },
     "new_file_allowed": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.SaveSafety",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.SaveSafety",
       "proof": "PROOF.SaveSafety",
       "category": "Correctness",
       "kind": "secondary"
     },
     "explicit_overwrite_allowed": {
-      "statement": "SPEC.Correctness.SECONDARY_SPECS.SaveSafety",
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.SaveSafety",
       "proof": "PROOF.SaveSafety",
       "category": "Correctness",
       "kind": "secondary"
     },
-    "indentation_preserves_text": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.Editing",
-      "proof": "PROOF.Editing",
-      "category": "Correctness",
-      "kind": "primary"
-    },
-    "edited_file_format": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.Encoding",
-      "proof": "PROOF.Encoding",
-      "category": "Correctness",
-      "kind": "primary"
-    },
-    "save_and_reload_preserves_document": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.FileIntegrity",
-      "proof": "PROOF.FileIntegrity",
-      "category": "Correctness",
-      "kind": "primary"
-    },
-    "unedited_document_roundtrip": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.FileIntegrity",
-      "proof": "PROOF.FileIntegrity",
-      "category": "Correctness",
-      "kind": "primary"
-    },
-    "invalid_utf8_rejected": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.FileIntegrity",
-      "proof": "PROOF.FileIntegrity",
-      "category": "Correctness",
-      "kind": "primary"
-    },
-    "absent_document_is_empty": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.FileIntegrity",
-      "proof": "PROOF.FileIntegrity",
-      "category": "Correctness",
-      "kind": "primary"
-    },
-    "word_navigation_safety": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.Navigation",
-      "proof": "PROOF.Navigation",
-      "category": "Correctness",
-      "kind": "primary"
-    },
-    "save_conflict_protection": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.SaveSafety",
-      "proof": "PROOF.SaveSafety",
-      "category": "Correctness",
-      "kind": "primary"
-    },
-    "save_conflict_admission": {
-      "statement": "SPEC.Correctness.SPECS_FOR_HUMANS.SaveSafety",
-      "proof": "PROOF.SaveSafety",
-      "category": "Correctness",
-      "kind": "primary"
-    },
     "local_clipboard_route": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.Clipboard",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.Clipboard",
       "proof": "PROOF.Privacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "tcl_private_clipboard_read": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.Clipboard",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.Clipboard",
       "proof": "PROOF.Privacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "tcl_private_clipboard_clear": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.Clipboard",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.Clipboard",
       "proof": "PROOF.Privacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "local_clipboard_read": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.Clipboard",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.Clipboard",
       "proof": "PROOF.Privacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "local_clipboard_write": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.Clipboard",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.Clipboard",
       "proof": "PROOF.Privacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "local_copy_private": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.Clipboard",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.Clipboard",
       "proof": "PROOF.Privacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "local_cut_private": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.Clipboard",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.Clipboard",
       "proof": "PROOF.Privacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "native_write_policy_connection": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "native_unknown_write_rejected": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "preferences_off_no_effect": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "preferences_font_bounded": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "write_permission_classification": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "other_file_writes_rejected": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "unrequested_document_write_rejected": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "disabled_preferences_write_rejected": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "preferences_default_on": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "actual_preferences_off_no_write": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "preferences_payload_only": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "preferences_path_fixed": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
     "preferences_payload_valid": {
-      "statement": "SPEC.Privacy.SECONDARY_SPECS.FilePrivacy",
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
       "kind": "secondary"
     },
-    "local_clipboard_isolation": {
-      "statement": "SPEC.Privacy.SPECS_FOR_HUMANS.Clipboard",
-      "proof": "PROOF.Privacy",
-      "category": "Privacy",
-      "kind": "primary"
-    },
-    "authorized_file_writes_only": {
-      "statement": "SPEC.Privacy.SPECS_FOR_HUMANS.FilePrivacy",
-      "proof": "PROOF.FilePrivacy",
-      "category": "Privacy",
-      "kind": "primary"
-    },
-    "preferences_persistence_control": {
-      "statement": "SPEC.Privacy.SPECS_FOR_HUMANS.FilePrivacy",
-      "proof": "PROOF.FilePrivacy",
-      "category": "Privacy",
-      "kind": "primary"
-    },
-    "preferences_content_and_location": {
-      "statement": "SPEC.Privacy.SPECS_FOR_HUMANS.FilePrivacy",
-      "proof": "PROOF.FilePrivacy",
-      "category": "Privacy",
-      "kind": "primary"
-    },
     "admitted_file_is_local": {
-      "statement": "SPEC.Security.SECONDARY_SPECS.ExportPolicy",
+      "statement": "SPEC.SECONDARY_SPECS.Security.ExportPolicy",
       "proof": "PROOF.Privacy",
       "category": "Security",
       "kind": "secondary"
     },
     "local_export_rejected": {
-      "statement": "SPEC.Security.SECONDARY_SPECS.ExportPolicy",
+      "statement": "SPEC.SECONDARY_SPECS.Security.ExportPolicy",
       "proof": "PROOF.Privacy",
       "category": "Security",
       "kind": "secondary"
     },
     "unrestricted_export": {
-      "statement": "SPEC.Security.SECONDARY_SPECS.ExportPolicy",
+      "statement": "SPEC.SECONDARY_SPECS.Security.ExportPolicy",
       "proof": "PROOF.Privacy",
       "category": "Security",
       "kind": "secondary"
     },
     "local_shell_rejected": {
-      "statement": "SPEC.Security.SECONDARY_SPECS.ExportPolicy",
+      "statement": "SPEC.SECONDARY_SPECS.Security.ExportPolicy",
       "proof": "PROOF.Privacy",
       "category": "Security",
       "kind": "secondary"
     },
     "local_print_rejected": {
-      "statement": "SPEC.Security.SECONDARY_SPECS.ExportPolicy",
+      "statement": "SPEC.SECONDARY_SPECS.Security.ExportPolicy",
       "proof": "PROOF.Privacy",
       "category": "Security",
       "kind": "secondary"
     },
-    "local_shell_and_print_rejected": {
-      "statement": "SPEC.Security.SPECS_FOR_HUMANS.ExportPolicy",
-      "proof": "PROOF.Privacy",
-      "category": "Security",
-      "kind": "primary"
-    },
-    "remote_file_rejected": {
-      "statement": "SPEC.Security.SPECS_FOR_HUMANS.ExportPolicy",
-      "proof": "PROOF.Privacy",
-      "category": "Security",
-      "kind": "primary"
-    },
     "native_file_policy_connection": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "admitted_file_size": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "admitted_file_regular": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "admitted_iff": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "admitted_sum_bounds": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "budget_accepts": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "oversized_file_rejected": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "special_file_rejected": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "bounded_append_rejects": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "bounded_append_content": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
     "bounded_append_size": {
-      "statement": "SPEC.Stability.SECONDARY_SPECS.Resources",
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "secondary"
     },
+    "indentation_preserves_text": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.Editing",
+      "proof": "PROOF.Editing",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "edited_file_format": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.Encoding",
+      "proof": "PROOF.Encoding",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "save_and_reload_preserves_document": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "unedited_document_roundtrip": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "invalid_utf8_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "absent_document_is_empty": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "word_navigation_safety": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.Navigation",
+      "proof": "PROOF.Navigation",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "save_conflict_protection": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "save_conflict_admission": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.SaveSafety",
+      "proof": "PROOF.SaveSafety",
+      "category": "Correctness",
+      "kind": "primary"
+    },
+    "local_clipboard_isolation": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy.Clipboard",
+      "proof": "PROOF.Privacy",
+      "category": "Privacy",
+      "kind": "primary"
+    },
+    "authorized_file_writes_only": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "category": "Privacy",
+      "kind": "primary"
+    },
+    "preferences_persistence_control": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "category": "Privacy",
+      "kind": "primary"
+    },
+    "preferences_content_and_location": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Privacy.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "category": "Privacy",
+      "kind": "primary"
+    },
+    "local_shell_and_print_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Security.ExportPolicy",
+      "proof": "PROOF.Privacy",
+      "category": "Security",
+      "kind": "primary"
+    },
+    "remote_file_rejected": {
+      "statement": "SPEC.SPECS_FOR_HUMANS.Security.ExportPolicy",
+      "proof": "PROOF.Privacy",
+      "category": "Security",
+      "kind": "primary"
+    },
     "file_admission_safety": {
-      "statement": "SPEC.Stability.SPECS_FOR_HUMANS.Resources",
+      "statement": "SPEC.SPECS_FOR_HUMANS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "primary"
     },
     "bounded_shell_output": {
-      "statement": "SPEC.Stability.SPECS_FOR_HUMANS.Resources",
+      "statement": "SPEC.SPECS_FOR_HUMANS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "primary"
     },
     "budget_rejects_without_effects": {
-      "statement": "SPEC.Stability.SPECS_FOR_HUMANS.Resources",
+      "statement": "SPEC.SPECS_FOR_HUMANS.Stability.Resources",
       "proof": "PROOF.Resources",
       "category": "Stability",
       "kind": "primary"
     }
   },
   "sha256": {
-    "SRC/BUILD/check_proofs.py": "ae7f81ac9059369541ad87d2190b0da5afb2a8dc55c3bb2ecd826242cfa7c2c2",
+    "SRC/BUILD/check_proofs.py": "0b984f4e1d8be3a297a5c3823b5b4fc433a20893dfbcab064b407ecc02547b8e",
     "SRC/LEAN/CODE/LeanEdit.lean": "8b4310f3244dd49315dcf3aadbf2b826da3f2830336bce39c8be2a41046e20cf",
     "SRC/LEAN/PROOF/All.lean": "3c88c9bd58129ed420ad7a97b4764144de34a9bc69ad19c5b842b76afa4cb5b2",
     "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
-    "SRC/LEAN/PROOF/Editing.lean": "bf374e3cce7b8836ddacc6613c21069f85c818749055f9777a5122a045ec38a7",
-    "SRC/LEAN/PROOF/Encoding.lean": "dfb3f54515f0f1f00f76bae096308863d111b07907cb416dfe0545d5ad113954",
-    "SRC/LEAN/PROOF/FileIntegrity.lean": "7087af62d66198588033d1df50fbaf2c934c1395a37888f21740049e0b2f8d5c",
-    "SRC/LEAN/PROOF/FilePrivacy.lean": "d80ea160a601944c4135b34f98a5136dd002c1eeab93d1660c25bd3e7736414c",
-    "SRC/LEAN/PROOF/Navigation.lean": "0f2473c6cca59d7b42bada3628361f90a52a0340018e070e10554fdd9912afe3",
-    "SRC/LEAN/PROOF/Privacy.lean": "58895a13c7c7db368b94473b518650178b3be99b837f16cabe2051ddc31fb4b7",
-    "SRC/LEAN/PROOF/Resources.lean": "f10093f05370f5ec6f36d1a91cc2fa8fb03f3df4c32ecfd24cc091a6ea8e11d0",
-    "SRC/LEAN/PROOF/SaveSafety.lean": "94c088a25462028dfe7829494b97cfc0a29c3cafeb5d627b1c6f7e153b1170f0",
-    "SRC/LEAN/SPEC/All.lean": "2b8ada1df967b11bd11e11d8b73932dd6f4ff22cc5b7e19e157b0c8fb5b63a94",
-    "SRC/LEAN/SPEC/Correctness/All.lean": "1621bd842300b582963be9e1373f058508dcc75330730965cb362807b1c5c7b1",
-    "SRC/LEAN/SPEC/Correctness/SECONDARY_SPECS/All.lean": "ddd07163d93a63c431f8528478c65e2934e8fa63005026fe77e8684703aa7315",
-    "SRC/LEAN/SPEC/Correctness/SECONDARY_SPECS/Definitions.lean": "fdd1f67589c40aaac8dbbafecf0d533afceaced26e24eb9c1b9f0dfc2b464270",
-    "SRC/LEAN/SPEC/Correctness/SECONDARY_SPECS/Editing.lean": "1cd8c37cb834d3641a2d88c08dca1681f121cd8fa0cdc8e6036ef49127007d4d",
-    "SRC/LEAN/SPEC/Correctness/SECONDARY_SPECS/Encoding.lean": "d6e81fc6081b019a272ef0d8a247d4295e0e2fa469bb4fd57e486acee6a5b1e0",
-    "SRC/LEAN/SPEC/Correctness/SECONDARY_SPECS/FileIntegrity.lean": "fcd900b80adad21fce4df7251f2638cc1304ca2a029636b9300e4600dd28c6b1",
-    "SRC/LEAN/SPEC/Correctness/SECONDARY_SPECS/Navigation.lean": "c4f2b34cdb8bb5c08666a5fe4ead676818a5fcf8a7ce65aa3e5fe8ac917b51f2",
-    "SRC/LEAN/SPEC/Correctness/SECONDARY_SPECS/SaveSafety.lean": "03e1714f1e6f7f7024732f4aedc1a6458c3af8a78103221086f49322c550675e",
-    "SRC/LEAN/SPEC/Correctness/SPECS_FOR_HUMANS/All.lean": "596fe627da2524810291de64f0e9e087649ed3a8f7b85275157b702926a116f6",
-    "SRC/LEAN/SPEC/Correctness/SPECS_FOR_HUMANS/Editing.lean": "bc06190b02fcaacf30182a9d8d732f3992a791bf99609cb5d570e330bf7a1894",
-    "SRC/LEAN/SPEC/Correctness/SPECS_FOR_HUMANS/Encoding.lean": "69ed538170974ef071ec3eb482a853be2c5d9c3affcbe07b876b8cd545bc4ad2",
-    "SRC/LEAN/SPEC/Correctness/SPECS_FOR_HUMANS/FileIntegrity.lean": "5c5adcfc2eaa678df23fc8cf7010dc2799b27a6167f405a84a1c4c486695d3fe",
-    "SRC/LEAN/SPEC/Correctness/SPECS_FOR_HUMANS/Navigation.lean": "98a0a6a69fa435a2f1deae739fb4b20616719f737092a99618cdc68dacf1c316",
-    "SRC/LEAN/SPEC/Correctness/SPECS_FOR_HUMANS/SaveSafety.lean": "a0f12cdfeb2e6fb6bc1fb1209767714b9afed71983ddcb54797538018e7289c4",
-    "SRC/LEAN/SPEC/Privacy/All.lean": "0c4e9df114534aaaefe85f4cc59651e1656d5cdd69f2e1668ef0a59198dfd490",
-    "SRC/LEAN/SPEC/Privacy/SECONDARY_SPECS/All.lean": "1883d110592cb0531050616ed00c59082929ca03bfed9d07a00bb7a47dceb690",
-    "SRC/LEAN/SPEC/Privacy/SECONDARY_SPECS/Clipboard.lean": "4f7b07f2517115f65cd6147cde00222fb701213a6caac57f6e3c96ced27a2a97",
-    "SRC/LEAN/SPEC/Privacy/SECONDARY_SPECS/FilePrivacy.lean": "42370e0ec84c837b57980169b4da8cb86e35e4843281ffb1548c31d97876fe4a",
-    "SRC/LEAN/SPEC/Privacy/SPECS_FOR_HUMANS/All.lean": "81486f07378c441ef36403b03295c8d1a9302db0772d1a3da1cbea02554d9994",
-    "SRC/LEAN/SPEC/Privacy/SPECS_FOR_HUMANS/Clipboard.lean": "8f1a772cb72318154e08de0cac066ddf9c28d24793aa8bd6bdab27dd907aefdc",
-    "SRC/LEAN/SPEC/Privacy/SPECS_FOR_HUMANS/FilePrivacy.lean": "0e821ee3447523ebed9a353e0ef93e8813c804e9036aa0031ac6636fdacccf9b",
-    "SRC/LEAN/SPEC/Security/All.lean": "6084a74924e878ac460b85d7d7099632cc926be3de38d29853041d8cfabba3e2",
-    "SRC/LEAN/SPEC/Security/SECONDARY_SPECS/All.lean": "8abf9784bf243f5762cf0588e1749dd4d6b2c86103788b1cd5fb63d4753a1a84",
-    "SRC/LEAN/SPEC/Security/SECONDARY_SPECS/ExportPolicy.lean": "56180b27248c1dfc1db35b3cc55e303dc4eba5fd2b278a61a7d21ff1900b7e2f",
-    "SRC/LEAN/SPEC/Security/SPECS_FOR_HUMANS/All.lean": "1361dee04d2ead915e3eedb1a80a89877f8c1e0adc70727a3bf68f662389c600",
-    "SRC/LEAN/SPEC/Security/SPECS_FOR_HUMANS/ExportPolicy.lean": "b57e8114174875826b6ba2d03544e1ddb3a4bf753401b5f2a813b370f4aed2e9",
-    "SRC/LEAN/SPEC/Stability/All.lean": "bcf81061596c9a966e21aff16f97dd0f168aea505b2e1aadb5647767170793e3",
-    "SRC/LEAN/SPEC/Stability/SECONDARY_SPECS/All.lean": "cff2498dfb13fcfd5d8b6c3148665f6d52b9ebc565ccd6b7fc099949893133a0",
-    "SRC/LEAN/SPEC/Stability/SECONDARY_SPECS/Resources.lean": "e17511004acb6db2d101c4c159d0931fc51b540dfb8db73f2329f4299cf1f9a1",
-    "SRC/LEAN/SPEC/Stability/SPECS_FOR_HUMANS/All.lean": "154f273d25e2104fe46e1bda5a63a9f8d3c2374cd9555df72d47a404c0ea9860",
-    "SRC/LEAN/SPEC/Stability/SPECS_FOR_HUMANS/Resources.lean": "46ec17ee9bc3c87fd14c38a698d3d006d554e856fd6908eb33a1fd8035c67736",
+    "SRC/LEAN/PROOF/Editing.lean": "fde711c30764a4a1613861f1c6c4df7d0a60be9602a4b4f0df94a980b76f90db",
+    "SRC/LEAN/PROOF/Encoding.lean": "f98153b713405060fc83e9f6431389996c297990e528e5fa1b114793b570a930",
+    "SRC/LEAN/PROOF/FileIntegrity.lean": "635a5e95d0cfc59eee205816fad440efe66ef9b31ae58ddd5eca71d6cc73c6fc",
+    "SRC/LEAN/PROOF/FilePrivacy.lean": "bc75f2da984b166bff5c2af7880f4913b4b3a786df58e7f2b0a4d0a60304ded2",
+    "SRC/LEAN/PROOF/Navigation.lean": "f9511f675b17fc07a26a8c0a1da395fc9323e280e89be7db4fa98ce778db5b75",
+    "SRC/LEAN/PROOF/Privacy.lean": "0bb36e10600a21d9a17b73aa88fc4536af6e1ac5cf6764110cc3c6ab0e84924d",
+    "SRC/LEAN/PROOF/Resources.lean": "1effbab1fbd46a0a08d16d794e98b517138de75b82f96acce95dff74415082e4",
+    "SRC/LEAN/PROOF/SaveSafety.lean": "5413ce8b07622721b16e8e27934eb6ba049f52c012568c00e2ca2de6a4d79540",
+    "SRC/LEAN/SPEC/All.lean": "b3b5ae41b8a86bce633ab4f93a2b98cb6c346741f1e57023c54c137f5e16e1c0",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/All.lean": "5e27a9436ba5050d808088d1c892d45ef92f058b589461a75fead66d3cd92489",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/All.lean": "65d85a2fbae2e5a059ead170e91bfa26723a2eb620124ac7777c202413fa31e8",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Definitions.lean": "fdd1f67589c40aaac8dbbafecf0d533afceaced26e24eb9c1b9f0dfc2b464270",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Editing.lean": "1cd8c37cb834d3641a2d88c08dca1681f121cd8fa0cdc8e6036ef49127007d4d",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Encoding.lean": "d6e81fc6081b019a272ef0d8a247d4295e0e2fa469bb4fd57e486acee6a5b1e0",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/FileIntegrity.lean": "f65a55fbcf04d5c156ae3d1421257fd4172c24b55b2af792bf7560f195f5611c",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Navigation.lean": "c4f2b34cdb8bb5c08666a5fe4ead676818a5fcf8a7ce65aa3e5fe8ac917b51f2",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/SaveSafety.lean": "d5f9bcd4ebbdb1fea7862f524d4729177fb91658f0bb4fe0c1596dbda8e429af",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy/All.lean": "d5fe67422dc3cca5a0aeb0131b894aefc469238268e75aaf9359509c9e9f7e90",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy/Clipboard.lean": "4f7b07f2517115f65cd6147cde00222fb701213a6caac57f6e3c96ced27a2a97",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy/FilePrivacy.lean": "42370e0ec84c837b57980169b4da8cb86e35e4843281ffb1548c31d97876fe4a",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Security/All.lean": "5f6fc937934e106ead4a676ed556738eed7aaf5a7a89367f78d1d58a52a9e985",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Security/ExportPolicy.lean": "56180b27248c1dfc1db35b3cc55e303dc4eba5fd2b278a61a7d21ff1900b7e2f",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Stability/All.lean": "3488afd67b08e03d3f160b183cb8e694aed67c702892d2bc11c6ee050b76d448",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Stability/Resources.lean": "e17511004acb6db2d101c4c159d0931fc51b540dfb8db73f2329f4299cf1f9a1",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/All.lean": "3bef0eccc2f5ff449c4d4a3ed02d434fd74c23415a9836fdd0d4686f4a08664a",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/All.lean": "9eba6236ad73a21f97181e8730873cf428e34234057758ddb70fb2007eb22b7c",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Editing.lean": "482a7e0174b60adbd7e87fd378a2e1e978946c6ff606ec7e3be412aa4cd3fb3e",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Encoding.lean": "3425e981f4305f2bdc80d67d20b2d1a034a3a9438940c26a0c0399a3b39609dc",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/FileIntegrity.lean": "1025352c02a3927224d0d477cf23f0a6655315a1af8a915cc532f86a1275796b",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Navigation.lean": "1c0fe35953b45a9dc3805f4a824a61e487a761d94624350d9714a3dd6af788ae",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/SaveSafety.lean": "aff46e52e03372b8127d33c238f117b99648c4cfd4860a6145087fdb49761621",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy/All.lean": "fc0fc9f9f63e9f65d0f8afc51614649794de145c74efde1495f2cfaa0dc9930f",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy/Clipboard.lean": "c51987fb84f6310239427f706ab57f8f67138ad97e3a5ae095d6dde2a8126615",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy/FilePrivacy.lean": "50c5cb7d4c8b871f0e0b271c8d94a082e05d95e1daa33ac7fe8e62995f1cc724",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Security/All.lean": "ce64df1c31f7994b3ea9b9f0e0e2a1a7328de0a0551205b230eef99a082d1def",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Security/ExportPolicy.lean": "540ad0b9c3a36565c0ae10e6d471fcf282b38cd7e37a3162e0e9f2709c4efdae",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Stability/All.lean": "a1bdd83f90939de72c4d4fb49d80302aa9f49034bb9aa1de8906d49d5ccccda1",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Stability/Resources.lean": "39c9403b0152593a795978dcb2111b83f2a25e348ce008c1a45aaf617037cade",
     "SRC/LEAN/SPEC/catalogue.json": "5818e37ff9fbd9dac24e7cc9f62ed54829d38554706e2da31cdcddef7617776b",
     "SRC/LEAN/lakefile.toml": "a6a2fe83609fb3545f7b8859130a0d7826e25907825ccd315bbf7e8deb5b0061",
     "SRC/LEAN/lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47",

@@ -43,10 +43,8 @@ Generated files, external runtime dependencies and preserved history are separat
 | Path | Contents and allowed dependencies |
 | --- | --- |
 | `SRC/LEAN/CODE/` | Implementation; imports neither SPEC nor PROOF |
-| `SRC/LEAN/SPEC/Security/` | Local-mode export and remote-volume restrictions |
-| `SRC/LEAN/SPEC/Privacy/` | Clipboard isolation, authorized saves and settings persistence |
-| `SRC/LEAN/SPEC/Stability/` | Resource admission and bounded buffers |
-| `SRC/LEAN/SPEC/Correctness/` | Save/reload, save conflicts, encoding, editing and navigation |
+| `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | Primary guarantees, grouped into Security, Privacy, Stability and Correctness |
+| `SRC/LEAN/SPEC/SECONDARY_SPECS/` | Supporting contracts and shared vocabulary, grouped into the same four categories |
 | `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
 | `SRC/TCL/` | Widget/clipboard policy and its tests |
@@ -56,8 +54,9 @@ Generated files, external runtime dependencies and preserved history are separat
 | `verification.json` | Specification-to-proof inventory and source fingerprints |
 
 Start with [the specification catalogue and its explicit limitations](SRC/LEAN/SPEC/README.md).
-Each category has `SPECS_FOR_HUMANS/` (18 primary promises overall) and
-`SECONDARY_SPECS/` (74 supporting statements plus shared vocabulary). Their
+The top-level folders are `SPECS_FOR_HUMANS/` (18 primary promises) and
+`SECONDARY_SPECS/` (74 supporting statements plus shared vocabulary). Each contains
+`Security/`, `Privacy/`, `Stability/` and `Correctness/`. Their
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC` markers are enforced by the checker.
 The 43 former primary specs are consolidated into 18 guarantees using 14 exact
 conjunctions and four unchanged primary statements. All 78 original proposition

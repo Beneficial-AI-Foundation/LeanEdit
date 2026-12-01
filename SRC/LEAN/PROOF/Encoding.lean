@@ -1,5 +1,5 @@
-import SPEC.Correctness.SPECS_FOR_HUMANS.Encoding
-import SPEC.Correctness.SECONDARY_SPECS.Encoding
+import SPEC.SPECS_FOR_HUMANS.Correctness.Encoding
+import SPEC.SECONDARY_SPECS.Correctness.Encoding
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 

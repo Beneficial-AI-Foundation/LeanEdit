@@ -1,7 +1,7 @@
-import SPEC.Security.SPECS_FOR_HUMANS.ExportPolicy
-import SPEC.Privacy.SPECS_FOR_HUMANS.Clipboard
-import SPEC.Security.SECONDARY_SPECS.ExportPolicy
-import SPEC.Privacy.SECONDARY_SPECS.Clipboard
+import SPEC.SPECS_FOR_HUMANS.Security.ExportPolicy
+import SPEC.SPECS_FOR_HUMANS.Privacy.Clipboard
+import SPEC.SECONDARY_SPECS.Security.ExportPolicy
+import SPEC.SECONDARY_SPECS.Privacy.Clipboard
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 

@@ -1,8 +1,8 @@
 LeanEdit 1.3.0 — stronger save and privacy guarantees (27 NOVEMBER 2026)
 
 SPECIFICATION CATALOGUE (30 NOVEMBER 2026)
-SRC/LEAN/SPEC has Security, Privacy, Stability and Correctness folders, each with
-SPECS_FOR_HUMANS and SECONDARY_SPECS. The human catalogue is consolidated from 43
+SRC/LEAN/SPEC has SPECS_FOR_HUMANS and SECONDARY_SPECS folders, each with
+Security, Privacy, Stability and Correctness. The human catalogue is consolidated from 43
 to 18 guarantees: 14 exact conjunctions and four distinct original promises.
 The 39 merged components are now internal contracts; all 78 original proposition
 bodies and proofs remain unchanged. There are 92 audited proofs in total: 18 primary

@@ -1,5 +1,5 @@
-import SPEC.Correctness.SPECS_FOR_HUMANS.Editing
-import SPEC.Correctness.SECONDARY_SPECS.Editing
+import SPEC.SPECS_FOR_HUMANS.Correctness.Editing
+import SPEC.SECONDARY_SPECS.Correctness.Editing
 import Init.Data.String.Lemmas
 import Init.Data.ByteArray.Lemmas
 
