@@ -169,7 +169,7 @@ def main():
         found = {a.strip() for a in axioms.split(',') if a.strip()}
         assert found <= permitted, (name, found - permitted)
     dependencies = [path for path, _ in modules.values()]
-    dependencies += [SOURCE / p for p in ['NATIVE/bridge.c', 'TCL/resource_guard.tcl', 'TCL/resource_guard_tests.tcl', 'LEAN/lakefile.toml', 'LEAN/lean-toolchain', 'LEAN/SPEC/catalogue.json', 'BUILD/check_proofs.py']]
+    dependencies += [SOURCE / p for p in ['NATIVE/bridge.c', 'LEAN/TCL/resource_guard.tcl', 'LEAN/TCL/resource_guard_tests.tcl', 'LEAN/lakefile.toml', 'LEAN/lean-toolchain', 'LEAN/SPEC/catalogue.json', 'BUILD/check_proofs.py']]
     catalogue = json.loads((LEAN_SOURCE / 'SPEC/catalogue.json').read_text(encoding='utf-8'))
     evidence = {
         'toolchain': toolchain, 'specification_count': len(specs), 'theorem_count': len(proofs),
