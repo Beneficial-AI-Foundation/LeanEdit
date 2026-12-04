@@ -1,9 +1,9 @@
 #!/bin/bash
-# EditorLean release build for macOS on Apple silicon (arm64), from pinned sources.
+# LeanEdit release build for macOS on Apple silicon (arm64), from pinned sources.
 #
-#   bash editor_lean/release_macos.sh <deps_dir> <out_dir>
+#   bash SRC/BUILD/release_macos.sh <deps_dir> <out_dir>
 #
-# Writes <out_dir>/EditorLean-macos-arm64.zip. Run from any directory; the app sources
+# Writes <out_dir>/LeanEdit-macos-arm64.zip. Run from any directory; the app sources
 # are the tree this script is in. The build is offline and byte for byte reproducible:
 # the same commit, sources, Lean toolchain and Xcode Command Line Tools give the same ZIP.
 #
@@ -16,22 +16,22 @@
 #   - SOURCE_DATE_EPOCH: the commit time; taken from git when unset and in a checkout.
 #
 # Steps: build Tcl/Tk 9.0.4 (Aqua, plain dylibs) and static GMP and libuv for macOS 14,
-# check the proofs against the committed record, build dist/EditorLean.app with
-# build.py (native self-test, ad-hoc signature), pack the ZIP deterministically and
-# check that the packed app still verifies.
+# check the specifications and proofs against the committed record (verification.json),
+# build dist/LeanEdit.app with build.py (native self-test, ad-hoc signature), pack the
+# ZIP deterministically and check that the packed app still verifies.
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
-    echo "usage: bash editor_lean/release_macos.sh <deps_dir> <out_dir>" >&2
+    echo "usage: bash SRC/BUILD/release_macos.sh <deps_dir> <out_dir>" >&2
     exit 2
 fi
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
 DEPS=$(cd "$1" && pwd -P)
 mkdir -p "$2"
 OUT=$(cd "$2" && pwd -P)
 TOOLCHAIN=${LEAN_TOOLCHAIN:-$HOME/.elan/toolchains/leanprover--lean4---v4.35.0-rc3}
-OUTPUT=EditorLean-macos-arm64.zip
+OUTPUT=LeanEdit-macos-arm64.zip
 
 # Pinned sources: name, file, sha256 (the same entries as veriapps-build.toml).
 SOURCES="
@@ -66,13 +66,13 @@ export ZERO_AR_DATE=1  # ar/libtool/ld: no timestamps in archives or debug maps
 unset CFLAGS CPPFLAGS LDFLAGS CC CXX TCL_LIBRARY TK_LIBRARY TK_CONSOLE
 JOBS=$(sysctl -n hw.ncpu)
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/editorlean-release.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/leanedit-release.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
 trap 'rm -rf "$WORK"' EXIT
 # Paths that differ between runs never reach the binaries: the build directory is
 # mapped to a constant, Tcl/Tk are configured for a constant prefix and installed with
 # DESTDIR, and nothing is compiled with debug information.
-PREFIX=/opt/editorlean-tcltk
+PREFIX=/opt/leanedit-tcltk
 STAGE=$WORK/stage
 COMPAT=$WORK/compat
 # Tcl/Tk keep their own optimization flags; GMP and libuv get -O2 (CFLAGS replaces theirs).
@@ -138,29 +138,29 @@ for name in LICENSE LICENSE-extra; do cp "$WORK/src/libuv/$name" "$COMPAT/licens
 
 cd "$ROOT"
 
-step "Proof check (must reproduce editor_lean/verification.json)"
-cp editor_lean/verification.json "$WORK/recorded.json"
-EDITORLEAN_LEAN="$TOOLCHAIN/bin/lean" python3 editor_lean/check_proofs.py
-cmp "$WORK/recorded.json" editor_lean/verification.json
+step "Specification and proof check (must reproduce verification.json)"
+cp verification.json "$WORK/recorded.json"
+LEANEDIT_LEAN="$TOOLCHAIN/bin/lean" python3 SRC/BUILD/check_proofs.py
+cmp "$WORK/recorded.json" verification.json
 
-step "EditorLean.app (native self-test, ad-hoc signature)"
-python3 editor_lean/build.py --toolchain "$TOOLCHAIN" --tcltk-prefix "$TCLTK" --compat-libs "$COMPAT"
+step "LeanEdit.app (native self-test, ad-hoc signature)"
+python3 SRC/BUILD/build.py --toolchain "$TOOLCHAIN" --tcltk-prefix "$TCLTK" --compat-libs "$COMPAT"
 
-APP=dist/EditorLean.app
-BINARY=$APP/Contents/MacOS/EditorLean
+APP=dist/LeanEdit.app
+BINARY=$APP/Contents/MacOS/LeanEdit
 if otool -L "$BINARY" | tail -n +2 | grep -v -e '@rpath/libtcl9' -e '^\s*/usr/lib/' -e '^\s*/System/Library/'; then
-    fail "EditorLean links libraries outside the bundle and the OS"
+    fail "LeanEdit links libraries outside the bundle and the OS"
 fi
-otool -l "$BINARY" | grep -A3 LC_BUILD_VERSION | grep -q 'minos 14.0' || fail "EditorLean does not target macOS 14.0"
+otool -l "$BINARY" | grep -A3 LC_BUILD_VERSION | grep -q 'minos 14.0' || fail "LeanEdit does not target macOS 14.0"
 
 step "Packing $OUTPUT"
-python3 editor_lean/pack_zip.py "$APP" "$OUT/$OUTPUT"
+python3 SRC/BUILD/pack_zip.py "$APP" "$OUT/$OUTPUT"
 # The packed app must be exactly the built app, still validly signed.
 mkdir "$WORK/unpacked"
 /usr/bin/ditto -x -k "$OUT/$OUTPUT" "$WORK/unpacked"
-diff -r "$APP" "$WORK/unpacked/EditorLean.app"
-codesign --verify --deep --strict "$WORK/unpacked/EditorLean.app"
-if xattr -r "$WORK/unpacked/EditorLean.app" | grep -q .; then fail "extended attributes in $OUTPUT"; fi
+diff -r "$APP" "$WORK/unpacked/LeanEdit.app"
+codesign --verify --deep --strict "$WORK/unpacked/LeanEdit.app"
+if xattr -r "$WORK/unpacked/LeanEdit.app" | grep -q .; then fail "extended attributes in $OUTPUT"; fi
 echo
 echo "Built: $OUT/$OUTPUT"
 shasum -a 256 "$OUT/$OUTPUT"

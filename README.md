@@ -2,7 +2,9 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **1.3.0**.
+native desktop widgets. The current version is **1.3.0**. The same sources also
+build for x86_64 Linux (X11/XWayland) and x86_64 Windows (10 1903+ / Server 2022);
+see [Linux and Windows](#linux-and-windows) and [Release builds](#release-builds-verilib).
 
 Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
 Read the [user guide and verification report](LeanEdit.pdf), especially
@@ -46,8 +48,8 @@ Generated files, external runtime dependencies and preserved history are separat
 | `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | Primary guarantees, grouped into Security, Privacy, Stability and Correctness |
 | `SRC/LEAN/SPEC/SECONDARY_SPECS/` | Supporting contracts and shared vocabulary, grouped into the same four categories |
 | `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
+| `SRC/LEAN/TCL/` | Widget/clipboard policy and its tests; inside the Lake project because CODE includes them with `include_str` |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
-| `SRC/TCL/` | Widget/clipboard policy and its tests |
 | `SRC/BUILD/` | Build, verification and test scripts |
 | `SRC/LAUNCH/`, `SRC/ASSETS/` | Launchers and icon source |
 | `SRC/DOC/` | Manual source and supplementary documentation |
@@ -72,9 +74,10 @@ Three Lake libraries enforce the intended separation:
 
 ```sh
 cd SRC/LEAN
-lake build LeanEditCode    # default target: implementation only
+lake build LeanEditCode    # implementation only
 lake build LeanEditSpec    # statements, without project proofs
 lake build LeanEditProof   # all proof modules and the axiom audit
+lake build                 # all three (the default targets, which VeriLib certifies)
 ```
 
 The native app builder compiles only `CODE/LeanEdit.lean` and the C bridge. It
@@ -152,7 +155,8 @@ formally verified. This is not a whole-program trace proof or a promise about OS
 swap, crash reports, native dialogs, cloud sync or other programs.
 
 Preferences live at
-`~/Library/Preferences/local.productivity.LeanEdit.preferences`.
+`~/Library/Preferences/local.productivity.LeanEdit.preferences`
+(Linux: `~/.config/leanedit.preferences`; Windows: `%APPDATA%\LeanEdit.preferences`).
 Turning persistence OFF writes OFF once while the previous setting is ON, then
 suppresses subsequent preference writes, including after restart. Enabling it
 explicitly permits writing again. A failed transition shows an error; the current
@@ -174,6 +178,62 @@ Terminal against the app you just built; it opens windows and uses the clipboard
 ```sh
 dist/LeanEdit.app/Contents/MacOS/LeanEdit --gui-self-test
 ```
+
+## Linux and Windows
+
+The Lean code keeps every platform difference behind `System.Platform.isOSX` /
+`isWindows` branches (`onMac`, `onWindows`); no specification or proof changes.
+The C bridge has POSIX (macOS, Linux) and Win32 implementations of the same
+functions. On both platforms shortcuts use Control and menus show `Ctrl+`.
+
+- **Linux** (x86_64, X11; Wayland through XWayland): `dist/LeanEdit/` with
+  `bin/LeanEdit`, the bundled Tcl/Tk in `lib/`, script libraries in
+  `share/leanedit/`, a `.desktop` file and the icon. The editor font is the first
+  installed of Adwaita Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono,
+  Ubuntu Mono and Cascadia Mono; clipboard text is read as UTF8_STRING. In Local
+  mode, network and FUSE file systems (NFS, SMB/CIFS, AFS, Coda, Ceph, Lustre, 9P,
+  NCP, sshfs/rclone/GVfs) count as remote volumes. Print opens the preview with
+  `xdg-open`.
+- **Windows** (x86_64): `dist/LeanEdit/` with `LeanEdit.exe`, `tcl90.dll`,
+  `tcl9tk90.dll`, script libraries in `lib\` and `licenses\`. The editor font is
+  Cascadia Mono or Consolas; shell commands run with `cmd.exe /d /s /c`; Cancel ends
+  the whole process tree. Files are read through handles (regular disk files only;
+  UNC paths and network drives are remote volumes in Local mode); saves resolve
+  links with `GetFinalPathNameByHandleW` and replace the file with `ReplaceFileW`
+  (keeping its attributes and ACL) or `MoveFileExW` for a new file. Print opens the
+  preview in the default browser. `LeanEdit.exe` is a GUI program; started from a
+  console it attaches to it, so `LeanEdit.exe --self-test | more` shows the report.
+
+To build by hand, give `SRC/BUILD/build.py` a Lean 4.35.0-rc3 toolchain and a
+Tcl/Tk 9.0.4 install prefix built from the official sources (Linux:
+`./configure --prefix=... --disable-zipfs` in `tcl9.0.4/unix`, then `--enable-xft`
+in `tk9.0.4/unix`):
+
+```sh
+python3 SRC/BUILD/build.py --toolchain ~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3 --tk-bundle /path/to/tcltk   # Linux
+python SRC\BUILD\build.py --toolchain C:\lean --tk-bundle C:\tcltk --mingw-sysroot C:\msys64\clang64             # Windows
+```
+
+## Release builds (VeriLib)
+
+Every downloadable package is built by VeriLib from the tagged commit, not taken
+from `RELEASES/`. `veriapps-build.toml` is the recipe: it names every third-party
+input by version and SHA-256 (never by URL), and VeriLib builds each platform twice
+offline and publishes only when both runs give identical bytes. Each build first
+runs `SRC/BUILD/check_proofs.py` and requires the regenerated `verification.json`
+to equal the committed one byte for byte (the record omits the host platform, so
+macOS, Linux and Windows produce the same file), then runs the native self-tests.
+
+| Platform | Steps | Output |
+| --- | --- | --- |
+| Linux x86_64 | `[build]` in a pinned Debian 12 container: Tcl/Tk 9.0.4 from source, proof check, `build.py`, deterministic tar | `LeanEdit-linux-x86_64.tar.gz` |
+| macOS arm64 | `bash SRC/BUILD/release_macos.sh /deps /out`: Tcl/Tk 9.0.4 (Aqua), GMP 6.3.0 and libuv 1.53.0 for macOS 14 from source with the Xcode Command Line Tools only (no Homebrew, no network), proof check, `build.py --tcltk-prefix --compat-libs`, ad-hoc signature, deterministic ZIP (`pack_zip.py`) | `LeanEdit-macos-arm64.zip` |
+| Windows x86_64 | `SRC\BUILD\release_windows.ps1`: pinned MSYS2 CLANG64 toolchain, Tcl/Tk 9.0.4 from source (`build_tcltk_windows.sh`), proof check, `build.py` with Lean's own `leanc`, no PE timestamps, deterministic zip | `LeanEdit-windows-x86_64.zip` |
+
+The release build makes the macOS icon without Pillow (the 1024 x 1024 artwork as
+the ICNS `ic10` entry). `.github/workflows/verilib-release.yml` asks VeriLib for a
+release when a `v*` tag is pushed. VeriLib certifies the Lake project in `SRC/LEAN`.
+The `Dockerfile` is a minimal self-service Linux build from sources you supply.
 
 Lean, Tcl/Tk, GMP and libuv license notices are included in the application.
 Tcl/Tk notices and Tcl headers are also retained in `SRC/NATIVE/vendor/`.
