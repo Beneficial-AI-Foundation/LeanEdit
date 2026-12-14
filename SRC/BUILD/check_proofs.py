@@ -75,6 +75,10 @@ def inspect_layers():
         if '.lake' in path.parts:
             continue
         relative = path.relative_to(LEAN_SOURCE)
+        # SPEC/Challenge.lean and SPEC/Challenge/ are the VeriApps Challenge (claims stated with
+        # `:= sorry`, checked by VeriLib's Lean Comparator), not part of the SPEC layer.
+        if relative.parts[:2] in {('SPEC', 'Challenge.lean'), ('SPEC', 'Challenge')}:
+            continue
         assert relative.parts[0] in {'CODE', 'SPEC', 'PROOF'}, relative
         module = '.'.join(relative.with_suffix('').parts)
         source = path.read_text(encoding='utf-8')
