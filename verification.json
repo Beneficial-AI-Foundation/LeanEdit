@@ -1,5 +1,5 @@
 {
-  "toolchain": "Lean (version 4.35.0-rc3, arm64-apple-darwin24.6.0, commit 470d5ce1400764999581fd26d5d72b00d990b0f4, Release)",
+  "toolchain": "Lean (version 4.35.0-rc3, commit 470d5ce1400764999581fd26d5d72b00d990b0f4, Release)",
   "specification_count": 92,
   "theorem_count": 92,
   "primary_specification_count": 18,
@@ -757,7 +757,7 @@
     }
   },
   "sha256": {
-    "SRC/BUILD/check_proofs.py": "7e5435053477afa15391e7bd19b6306eb0fad8a721e905aa0adc1b77e60bc46c",
+    "SRC/BUILD/check_proofs.py": "ab9d4d0309942ea53af5cc359ba906a4bbac74a9b21fef8f47c31c79e48f52ce",
     "SRC/LEAN/CODE/LeanEdit.lean": "32b64d9602956f14de82aa776e720e05c0c48b8fb088f7767bdc3e716f9573e5",
     "SRC/LEAN/PROOF/All.lean": "3c88c9bd58129ed420ad7a97b4764144de34a9bc69ad19c5b842b76afa4cb5b2",
     "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
@@ -802,7 +802,7 @@
     "SRC/LEAN/SPEC/catalogue.json": "5818e37ff9fbd9dac24e7cc9f62ed54829d38554706e2da31cdcddef7617776b",
     "SRC/LEAN/TCL/resource_guard.tcl": "b121e923352d119123f63f80b827ba7e27acf9a2ec34350dc18ca798cc80bbba",
     "SRC/LEAN/TCL/resource_guard_tests.tcl": "21ea6f611201bc54949b76ee325ff9e3c5564b8e65248b033050303a7fc09a0f",
-    "SRC/LEAN/lakefile.toml": "a6a2fe83609fb3545f7b8859130a0d7826e25907825ccd315bbf7e8deb5b0061",
+    "SRC/LEAN/lakefile.toml": "38ab37e73ad1ad476e658d57b93555f3f5f7012a67b7d73172dbe5550e63a286",
     "SRC/LEAN/lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47",
     "SRC/NATIVE/bridge.c": "1aab6a8010f1d9cf9ac44501117625fa875641ea90544c57aac3d2b232dc84f3"
   }
