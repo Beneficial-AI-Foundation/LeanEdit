@@ -152,7 +152,8 @@ formally verified. This is not a whole-program trace proof or a promise about OS
 swap, crash reports, native dialogs, cloud sync or other programs.
 
 Preferences live at
-`~/Library/Preferences/local.productivity.LeanEdit.preferences`.
+`~/Library/Preferences/local.productivity.LeanEdit.preferences`
+(Linux: `~/.config/leanedit.preferences`).
 Turning persistence OFF writes OFF once while the previous setting is ON, then
 suppresses subsequent preference writes, including after restart. Enabling it
 explicitly permits writing again. A failed transition shows an error; the current
@@ -174,6 +175,29 @@ Terminal against the app you just built; it opens windows and uses the clipboard
 ```sh
 dist/LeanEdit.app/Contents/MacOS/LeanEdit --gui-self-test
 ```
+
+## Linux
+
+The same sources build for x86_64 Linux (X11; Wayland through XWayland). The Lean
+code keeps the platform differences behind `onMac` (`System.Platform.isOSX`); no
+specification or proof changes. On Linux shortcuts use Control only and menus show
+`Ctrl`, the editor font is the first installed of Adwaita Mono, DejaVu Sans Mono,
+Noto Sans Mono, Liberation Mono, Ubuntu Mono and Cascadia Mono, clipboard text is
+read as UTF8_STRING, Cancel stops the shell command's whole process group, and Print
+opens the preview with `xdg-open`. In Local mode, network and FUSE file systems
+(NFS, SMB/CIFS, AFS, Coda, Ceph, Lustre, 9P, NCP, sshfs/rclone/GVfs) count as remote.
+
+`build.py` makes `dist/LeanEdit/` (`bin/LeanEdit`, the bundled Tcl/Tk in `lib/`,
+script libraries in `share/leanedit/`, a `.desktop` file and the icon) from a Lean
+4.35.0-rc3 toolchain and a Tcl/Tk 9.0.4 prefix built from the official sources
+(`./configure --prefix=... --disable-zipfs` in `tcl9.0.4/unix`, then also
+`--enable-xft` in `tk9.0.4/unix`):
+
+```sh
+python3 SRC/BUILD/build.py --toolchain ~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3 --tk-bundle /path/to/tcltk
+```
+
+The VeriApps release build for Linux is the `[build]` section of `veriapps-build.toml`.
 
 Lean, Tcl/Tk, GMP and libuv license notices are included in the application.
 Tcl/Tk notices and Tcl headers are also retained in `SRC/NATIVE/vendor/`.

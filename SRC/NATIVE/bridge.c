@@ -1,18 +1,36 @@
 /* Thin Tcl/Tk + POSIX bridge. Editor behavior is in LeanEdit.lean.
-   Built against Lean 4.35.0-rc3's C ABI and Tcl/Tk 9.0.4. */
+   Built against Lean 4.35.0-rc3's C ABI and Tcl/Tk 9.0.4, for macOS (Aqua) and Linux (X11). */
+#ifdef __linux__
+#define _GNU_SOURCE   /* syscall, arc4random, O_DIRECTORY, fstatat with strict -std flags */
+#endif
 #include <lean/lean.h>
 #include <tcl.h>
 #include <sys/stat.h>
-#include <sys/mount.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <pthread.h>
+#include <signal.h>
+#ifdef __APPLE__
+#include <sys/mount.h>
 #include <mach-o/dyld.h>
+#define EDITOR_PLATFORM "macOS"
+/* App bundle: Contents/MacOS/LeanEdit -> Contents/Resources. */
+#define EDITOR_RESOURCES "/../Resources"
+#define EDITOR_RESOURCES_NAME "Contents/Resources"
+#else
+#include <sys/syscall.h>
+#include <sys/vfs.h>
+#define EDITOR_PLATFORM "Linux"
+/* Install tree: bin/LeanEdit -> share/leanedit. */
+#define EDITOR_RESOURCES "/../share/leanedit"
+#define EDITOR_RESOURCES_NAME "share/leanedit"
+#endif
 extern int Tk_Init(Tcl_Interp *);
 extern void Tk_MainLoop(void);
 extern lean_object *editor_event(lean_object *);
@@ -24,12 +42,32 @@ extern uint8_t editor_preferences_payload_allowed(lean_object *);
 static Tcl_Interp *interp;
 /* Never create automatic diagnostic files or log document/error contents. */
 static void trace_startup(const char *stage) { (void)stage; }
-/* AppKit/Tk must execute on the OS main thread. */
+/* Nonzero when the calling thread is the process's initial (OS main) thread. */
+static int on_main_thread(void) {
+#ifdef __APPLE__
+    return pthread_main_np() != 0;
+#else
+    return (pid_t)syscall(SYS_gettid) == getpid();
+#endif
+}
+/* Absolute path of the running executable, or -1 when unavailable. */
+static int executable_path(char *buffer, size_t capacity) {
+#ifdef __APPLE__
+    uint32_t size = (uint32_t)capacity;
+    return _NSGetExecutablePath(buffer,&size) == 0 ? 0 : -1;
+#else
+    ssize_t n = readlink("/proc/self/exe", buffer, capacity - 1);
+    if (n < 0 || (size_t)n >= capacity - 1) return -1;
+    buffer[n] = 0;
+    return 0;
+#endif
+}
+/* AppKit/Tk must execute on the OS main thread (X11 Tk is kept there too). */
 __attribute__((constructor)) static void editor_configure_main_thread(void) {
     setenv("LEAN_MAIN_USE_THREAD", "0", 1);
 }
 lean_object *editor_is_main_thread(void) {
-    return lean_io_result_mk_ok(lean_box(pthread_main_np() != 0));
+    return lean_io_result_mk_ok(lean_box(on_main_thread()));
 }
 uint8_t editor_is_word(uint32_t c) {
     return c == '_' || Tcl_UniCharIsAlnum((int)c);
@@ -79,10 +117,10 @@ static int private_clipboard_callback(void *unused, Tcl_Interp *ip, Tcl_Size cou
     return code;
 }
 lean_object *editor_tk_init(uint8_t gui) {
-    if (gui && !pthread_main_np())
-        return failure("LeanEdit must initialize its macOS GUI on the main thread.");
-    char exe[PATH_MAX]; uint32_t size = sizeof(exe);
-    if (_NSGetExecutablePath(exe,&size) != 0) return failure("Executable path is too long.");
+    if (gui && !on_main_thread())
+        return failure("LeanEdit must initialize its " EDITOR_PLATFORM " GUI on the main thread.");
+    char exe[PATH_MAX];
+    if (executable_path(exe,sizeof(exe)) != 0) return failure("Cannot determine the executable path.");
     char resolved[PATH_MAX], library[PATH_MAX], startup[PATH_MAX] = "";
     if (realpath(exe, resolved)) {
         char *slash = strrchr(resolved, '/');
@@ -91,22 +129,23 @@ lean_object *editor_tk_init(uint8_t gui) {
             if (gui) {
                 trace_startup("native GUI startup: LeanEdit 1.3.0");
             }
-            snprintf(library,sizeof(library),"%s/../Resources/tcl9.0",resolved);
+            snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tcl9.0",resolved);
             if (access(library,R_OK)==0) setenv("TCL_LIBRARY",library,1);
-            snprintf(library,sizeof(library),"%s/../Resources/tk9.0",resolved);
+            snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tk9.0",resolved);
             if (access(library,R_OK)==0) setenv("TK_LIBRARY",library,1);
-            snprintf(startup,sizeof(startup),"%s/../Resources/native-startup.tcl",resolved);
+            snprintf(startup,sizeof(startup),"%s" EDITOR_RESOURCES "/native-startup.tcl",resolved);
         }
     }
     trace_startup("initializing Tcl");
     Tcl_FindExecutable(exe);
     interp = Tcl_CreateInterp();
     Tcl_CreateObjCommand2(interp,"leanedit_private_clipboard",private_clipboard_callback,NULL,NULL);
-    /* Finder supplies /dev/null as stdin. Without a startup script Tk treats
-       this as an interactive Wish session and creates a second interpreter
-       and console. Our native Lean main owns startup instead. */
+    /* Finder (and many Linux launchers) supply /dev/null as stdin. Without a startup
+       script Tk treats this as an interactive Wish session and creates a second
+       interpreter and console. Our native Lean main owns startup instead. */
     if (!startup[0] || access(startup,R_OK) != 0)
-        return failure("The app is missing Resources/native-startup.tcl. Rebuild the complete app bundle.");
+        return failure("LeanEdit is missing its native-startup.tcl resource ("
+                       EDITOR_RESOURCES_NAME "). Rebuild the complete application.");
     Tcl_SetStartupScript(Tcl_NewStringObj(startup,-1),"utf-8");
     unsetenv("TK_CONSOLE");
     Tcl_SetVar(interp,"tcl_interactive","0",TCL_GLOBAL_ONLY);
@@ -118,9 +157,9 @@ lean_object *editor_tk_init(uint8_t gui) {
     trace_startup("Tcl initialized");
     Tcl_CreateObjCommand2(interp,"editor",event_callback,NULL,NULL);
     if (gui) {
-        trace_startup("initializing macOS Tk");
+        trace_startup("initializing Tk");
         if (Tk_Init(interp) != TCL_OK) return result(TCL_ERROR);
-        trace_startup("macOS Tk initialized");
+        trace_startup("Tk initialized");
     }
     return lean_io_result_mk_ok(lean_box(0));
 }
@@ -180,6 +219,30 @@ static int valid_path(b_lean_obj_arg path) {
 static lean_object *file_policy_error(void) {
     return failure("File rejected: use a regular file of at most 16 MiB on a local volume in Local mode.");
 }
+/* Whether an open file or folder lives on a local volume. macOS marks local
+   file systems MNT_LOCAL. Linux has no such flag, so network and FUSE file
+   systems (NFS, SMB/CIFS, AFS, Coda, Ceph, Lustre, 9P, NCP, and FUSE mounts
+   such as sshfs, rclone or GVfs) count as remote; everything else is local. */
+static int fd_is_local(int fd, int *local) {
+    struct statfs fs;
+    if (fstatfs(fd,&fs)<0) return -1;
+#ifdef __APPLE__
+    *local=(fs.f_flags & MNT_LOCAL)!=0;
+#else
+    static const unsigned long remote[] = {
+        0x6969,      /* NFS */          0x517B,      /* SMB */
+        0xFF534D42,  /* CIFS */         0xFE534D42,  /* SMB2 */
+        0x5346414F,  /* AFS */          0x6B414653,  /* kAFS */
+        0x73757245,  /* Coda */         0x00C36400,  /* Ceph */
+        0x0BD00BD0,  /* Lustre */       0x01021997,  /* 9P */
+        0x564C,      /* NCP */          0x65735546,  /* FUSE */
+    };
+    *local=1;
+    for (size_t i=0;i<sizeof(remote)/sizeof(*remote);++i)
+        if ((unsigned long)(uint32_t)fs.f_type==remote[i]) *local=0;
+#endif
+    return 0;
+}
 /* The admission decision is compiled from the proved Lean fileAllowed function.
    Descriptor checks prevent a later path lookup from changing the inspected file. */
 lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_only) {
@@ -190,9 +253,9 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
         if (errno==ENOENT) return lean_io_result_mk_ok(lean_box(0));
         return failure(strerror(errno));
     }
-    struct stat st; struct statfs fs;
-    if (fstat(fd,&st)<0 || fstatfs(fd,&fs)<0) { int e=errno; close(fd); return failure(strerror(e)); }
-    uint8_t local=(fs.f_flags & MNT_LOCAL)!=0;
+    struct stat st; int is_local;
+    if (fstat(fd,&st)<0 || fd_is_local(fd,&is_local)<0) { int e=errno; close(fd); return failure(strerror(e)); }
+    uint8_t local=is_local!=0;
     if (st.st_size<0 || (uint64_t)st.st_size>SIZE_MAX ||
         !editor_file_allowed(local_only,local,S_ISREG(st.st_mode),(size_t)st.st_size) ||
         (uint64_t)st.st_size>limit) { close(fd); return file_policy_error(); }
@@ -253,10 +316,10 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
     else { memcpy(parent,target,parent_len); parent[parent_len]=0; }
     int dir=open(parent,O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     if (dir<0) return failure(strerror(errno));
-    struct statfs fs;
-    if (fstatfs(dir,&fs)<0) { int e=errno; close(dir); return failure(strerror(e)); }
+    int local;
+    if (fd_is_local(dir,&local)<0) { int e=errno; close(dir); return failure(strerror(e)); }
     size_t size=lean_sarray_size(bytes);
-    if (!editor_file_allowed(local_only,(fs.f_flags&MNT_LOCAL)!=0,1,size)) { close(dir); return file_policy_error(); }
+    if (!editor_file_allowed(local_only,local!=0,1,size)) { close(dir); return file_policy_error(); }
     int fd=-1;
     for (unsigned i=0;i<32;++i) {
         snprintf(temp,sizeof(temp),".leanedit-%08x-%08x",arc4random(),arc4random());
@@ -284,4 +347,11 @@ fail:;
     if (fd>=0) close(fd);
     unlinkat(dir,temp,0); close(dir);
     return failure(strerror(error));
+}
+/* Stop a shell command and everything it started (used on Linux; macOS keeps
+   Child.kill): a shell command runs in its own session (setsid), so its pid is
+   also its process group id. */
+lean_object *editor_kill_tree(uint32_t root) {
+    if (kill(-(pid_t)root, SIGKILL) < 0 && kill((pid_t)root, SIGKILL) < 0) return failure(strerror(errno));
+    return lean_io_result_mk_ok(lean_box(0));
 }
