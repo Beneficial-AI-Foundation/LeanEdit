@@ -74,6 +74,10 @@ def inspect_layers():
         if '.lake' in path.parts:
             continue
         relative = path.relative_to(LEAN_SOURCE)
+        # SPEC/Challenge.lean and SPEC/Challenge/ are the VeriApps Challenge (claims stated with
+        # `:= sorry`, checked by VeriLib's Lean Comparator), not part of the SPEC layer.
+        if relative.parts[:2] in {('SPEC', 'Challenge.lean'), ('SPEC', 'Challenge')}:
+            continue
         assert relative.parts[0] in {'CODE', 'SPEC', 'PROOF'}, relative
         module = '.'.join(relative.with_suffix('').parts)
         source = path.read_text()
@@ -132,6 +136,9 @@ def main():
             raise SystemExit(result.stdout + result.stderr)
         return result.stdout + result.stderr
     version = run('--version').strip()
+    # Proof checking is platform-independent; omit the host triple so macOS and Linux runs
+    # of the same toolchain produce an identical record.
+    toolchain = re.sub(r'^(Lean \(version [^,]+), [^,]+, (commit )', r'\1, \2', version)
     compiled, visiting, outputs = set(), set(), []
     def compile_module(name):
         if name in compiled:
@@ -168,7 +175,7 @@ def main():
     dependencies += [SOURCE / p for p in ['NATIVE/bridge.c', 'LEAN/TCL/resource_guard.tcl', 'LEAN/TCL/resource_guard_tests.tcl', 'LEAN/lakefile.toml', 'LEAN/lean-toolchain', 'LEAN/SPEC/catalogue.json', 'BUILD/check_proofs.py']]
     catalogue = json.loads((LEAN_SOURCE / 'SPEC/catalogue.json').read_text())
     evidence = {
-        'toolchain': version, 'specification_count': len(specs), 'theorem_count': len(proofs),
+        'toolchain': toolchain, 'specification_count': len(specs), 'theorem_count': len(proofs),
         'primary_specification_count': sum('.SPECS_FOR_HUMANS.' in m for m in specs.values()),
         'secondary_specification_count': sum('.SECONDARY_SPECS.' in m for m in specs.values()),
         'preserved_original_specification_count': len(catalogue['original_specifications']),
