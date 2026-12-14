@@ -172,7 +172,7 @@ def main():
         options.icon, resources / 'LeanEdit-graphite.icns')
     info = {
         'CFBundleExecutable': 'LeanEdit', 'CFBundleName': 'LeanEdit',
-        'CFBundleDisplayName': 'LeanEdit', 'CFBundleIdentifier': 'local.productivity.LeanEdit',
+        'CFBundleDisplayName': 'LeanEdit', 'CFBundleIdentifier': 'org.baif.leanedit',
         'CFBundleInfoDictionaryVersion': '6.0',
         'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': '1.3.0', 'CFBundleVersion': '10',
         'CFBundleIconFile': 'LeanEdit-graphite.icns', 'LSMinimumSystemVersion': '14.0',
