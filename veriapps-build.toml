@@ -1,0 +1,72 @@
+# How LeanEdit is built for a VeriApps release. VeriLib reads this file from the released
+# commit, builds the app on its own machines and signs the result; VeriApps lists the download.
+#
+# It says WHAT is needed, never where to get it: VeriLib fetches every input from its own
+# pinned list (Lean release, [[source]] archives by sha256) and checks each hash. The
+# repository and commit come from the release request, so neither is written here.
+#
+# Only macOS on Apple silicon is built for now (the app is AppKit/Tk on macOS).
+
+[app]
+slug = "leanedit"
+lean_toolchain = "leanprover/lean4:v4.35.0-rc3"   # must match SRC/LEAN/lean-toolchain
+
+# The Lean code the certificate is about: the Lake project in SRC/LEAN. CODE is the
+# implementation (the only module compiled into the app), SPEC the statements (SPEC.All
+# imports them all; SPEC/Challenge.lean states the claims VeriApps certifies), PROOF the proofs.
+[lean]
+src_dir = "SRC/LEAN"
+modules = ["CODE.LeanEdit", "SPEC.All", "PROOF.All", "PROOF.Counterexamples"]
+exe_root = "CODE.LeanEdit"
+
+# macOS on Apple silicon. VeriLib runs it on a macOS builder with the Xcode Command Line
+# Tools and the Lean toolchain installed with elan (LEAN_TOOLCHAIN points at it): the
+# [[source]] archives in /deps/<name>, the app (git archive of the commit) in /src, the steps
+# in /src, offline, non-root, TZ=UTC, SOURCE_DATE_EPOCH = the commit's time; only
+# /out/<output> is kept; it runs twice and the outputs must match.
+# SRC/BUILD/release_macos.sh builds Tcl/Tk 9.0.4 (Aqua) and static GMP/libuv for macOS 14
+# from the sources below, checks the specifications and proofs against verification.json,
+# builds LeanEdit.app with SRC/BUILD/build.py (native self-test), signs it ad hoc and packs
+# a deterministic ZIP. VeriLib then signs it with its Developer ID and has Apple notarize it.
+[platform.macos-arm64]
+platform = "darwin/arm64"
+os = "macOS 15 on Apple silicon"
+minimum_macos = "14.0"                      # MACOSX_DEPLOYMENT_TARGET of everything built
+lean_toolchain = "leanprover/lean4:v4.35.0-rc3"
+tools = ["/usr/bin/clang", "/usr/bin/make", "/usr/bin/python3", "/usr/bin/codesign", "/usr/bin/install_name_tool", "/usr/bin/strip", "/usr/bin/ditto"]
+sources = ["tcl", "tk", "gmp", "libuv"]
+output = "LeanEdit-macos-arm64.zip"
+reproducible = true
+signing = "ad hoc (codesign --sign -); VeriLib signs the release"
+steps = [
+  "bash SRC/BUILD/release_macos.sh /deps /out",
+]
+
+# Third-party sources: name, version and hash only. VeriLib never uses a URL from this file.
+[[source]]
+name = "tcl"
+version = "9.0.4"
+file = "tcl9.0.4-src.tar.gz"
+sha256 = "d0aed49230bc02a65c1e0229e65f34590a4b037ec40d546f32573b467f7551ea"
+platforms = ["macos-arm64"]
+
+[[source]]
+name = "tk"
+version = "9.0.4"
+file = "tk9.0.4-src.tar.gz"
+sha256 = "d7a146d2917eb8b5cc95276dbf0e3d03c7464d2b19c1675357857c989301dbb4"
+platforms = ["macos-arm64"]
+
+[[source]]
+name = "gmp"
+version = "6.3.0"
+file = "gmp-6.3.0.tar.xz"
+sha256 = "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
+platforms = ["macos-arm64"]
+
+[[source]]
+name = "libuv"
+version = "1.53.0"
+file = "libuv-v1.53.0-dist.tar.gz"
+sha256 = "21425fa398be98b51181a1885df31428092d5435c4373a396351e427322e5f1b"
+platforms = ["macos-arm64"]

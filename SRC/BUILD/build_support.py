@@ -53,3 +53,17 @@ def create_icon(png, destination):
         if artwork.size != (1024, 1024):
             raise ValueError('LeanEdit icon artwork must be a 1024 x 1024 PNG.')
         artwork.convert('RGBA').save(destination, format='ICNS')
+
+
+def create_icon_without_pillow(png, destination):
+    """Byte-for-byte reproducible ICNS for release builds, with no image library:
+    the supplied 1024 x 1024 PNG stored unchanged as the 'ic10' (512 pt @2x)
+    entry; macOS scales it for the smaller sizes."""
+    import struct
+    data = Path(png).read_bytes()
+    if data[:8] != b'\x89PNG\r\n\x1a\n' or struct.unpack('>II', data[16:24]) != (1024, 1024):
+        raise ValueError('LeanEdit icon artwork must be a 1024 x 1024 PNG.')
+    entry = b'ic10' + struct.pack('>I', 8 + len(data)) + data
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(b'icns' + struct.pack('>I', 8 + len(entry)) + entry)
