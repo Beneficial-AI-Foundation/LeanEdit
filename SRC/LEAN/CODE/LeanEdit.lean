@@ -15,8 +15,9 @@ import Init.Data.ByteArray.Lemmas
 @[extern "editor_is_word"] opaque isWordChar (codepoint : UInt32) : Bool
 @[extern "editor_kill_tree"] opaque killTree (pid : UInt32) : IO Unit
 
-/- macOS or Linux, chosen at compile time for the native target. -/
+/- macOS, Windows or Linux, chosen at compile time for the native target. -/
 def onMac : Bool := System.Platform.isOSX
+def onWindows : Bool := System.Platform.isWindows
 
 -- Explicit admission limits, not a claim about all native heap allocations.
 def maxFileBytes : Nat := 16 * 1024 * 1024
@@ -97,12 +98,15 @@ def leading (s : String) : String := String.ofList (s.toList.takeWhile (fun c =>
     Courier clone (e.g. Nimbus Mono PS) even when better faces exist. -/
 def x11MonoFamilies : List String :=
   ["Adwaita Mono","DejaVu Sans Mono","Noto Sans Mono","Liberation Mono","Ubuntu Mono","Cascadia Mono"]
+/-- Preferred editor fonts on Windows; Consolas ships with every supported release. -/
+def windowsMonoFamilies : List String := ["Cascadia Mono","Consolas","Lucida Console"]
 initialize monoFamilyCache : IO.Ref (Option String) ← IO.mkRef none
 def monoFamily : IO String := do
   if onMac then return "Menlo"
   if let some family := (← monoFamilyCache.get) then return family
   let installed ← words (← tk #["font","families"])
-  let family := (x11MonoFamilies.find? installed.contains).getD "Monospace"
+  let family := if onWindows then (windowsMonoFamilies.find? installed.contains).getD "Courier New"
+    else (x11MonoFamilies.find? installed.contains).getD "Monospace"
   monoFamilyCache.set (some family)
   return family
 /-- Tk font description; the family is braced so multi-word names parse. -/
@@ -764,7 +768,8 @@ def bookmark (id : String) (go extend : Bool) : IO Unit := do
     own session (setsid), so on Linux the bridge kills that whole process group:
     Child.kill signals only the shell, and a command it did not exec (Debian's
     dash keeps `yes x` as a grandchild) would survive, keep the output pipes open
-    and block the readers. macOS keeps Child.kill. -/
+    and block the readers. On Windows the bridge ends the command's process tree.
+    macOS keeps Child.kill. -/
 def stopShell (child : RunningChild) : IO Unit :=
   if onMac then child.kill else killTree child.pid
 
@@ -820,8 +825,13 @@ def launchShellWithMode (localOnly : Bool) (command input : String)
       return {exitCode,stdout,stderr} : IO IO.Process.Output) .dedicated
     return (child,task)
 
+/-- Windows programs end lines with CRLF; the editor keeps LF in memory. -/
+def lfOutput (output : IO.Process.Output) : IO.Process.Output :=
+  {output with stdout:=output.stdout.replace "\r\n" "\n",stderr:=output.stderr.replace "\r\n" "\n"}
+
 def launchShell (command input : String) (cwd : Option System.FilePath := none) : IO (RunningChild × Task (Except IO.Error IO.Process.Output)) := do
-  launchShellWithMode (← localMode.get) command input cwd
+  let (child,task) ← launchShellWithMode (← localMode.get) command input cwd
+  return (child,if onWindows then task.map (·.map lfOutput) else task)
 
 def startShell (id command : String) (filter inline : Bool) : IO Unit := do
   let w ← getWindow id
@@ -1542,6 +1552,17 @@ def expectFailure (name : String) (action : IO Unit) : IO Unit := do
   let failed ← try action; pure false catch _ => pure true
   check name failed
 
+/-- Create a symbolic link for a test; false where this account may not
+    (symbolic links need Developer Mode or administrator rights on Windows). -/
+def makeTestLink (target link : String) : IO Bool := do
+  if onWindows then
+    let (_,task) ← launchShellWithMode false s!"mklink \"{link}\" \"{target}\"" ""
+    discard <| IO.ofExcept task.get
+    (System.FilePath.mk link).pathExists
+  else
+    discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",target,link]}
+    return true
+
 def selfTests : IO Unit := do
   check "native entry point stays on the OS main thread" (← isMainThread)
   let worker ← IO.asTask (tkInit true) .dedicated
@@ -1690,25 +1711,35 @@ def selfTests : IO Unit := do
     expectFailure "invalid destination does not damage original" (atomicWrite (path++"/missing") "bad".toUTF8)
     check "failed save preserves bytes" ((← IO.FS.readFile path) == "new file")
     let link := path++"-symlink"
-    discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",path,link]}
-    try
-      let doc ← openDocument link
-      discard <| saveDocument doc "through link" link
-      check "symlink save changes target" ((← IO.FS.readFile path) == "through link")
-      check "symlink survives save" ((← tk #["file","type",link]) == "link")
-    finally IO.FS.removeFile link
-    discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["640",path]}
-    let doc ← openDocument path
-    discard <| saveDocument doc "mode kept" path
-    check "file permissions survive save" ((← tk #["expr",← tk #["file","attributes",path,"-permissions"]]) == "416")
+    if ← makeTestLink path link then
+      try
+        let doc ← openDocument link
+        discard <| saveDocument doc "through link" link
+        check "symlink save changes target" ((← IO.FS.readFile path) == "through link")
+        check "symlink survives save" ((← tk #["file","type",link]) == "link")
+      finally IO.FS.removeFile link
+    else IO.println "SKIP: symlink save (this Windows account may not create symbolic links)"
+    if onWindows then
+      -- Windows has attributes and ACLs instead of mode bits; ReplaceFileW keeps both.
+      cmd #["file","attributes",path,"-hidden","1"]
+      let doc ← openDocument path
+      discard <| saveDocument doc "attributes kept" path
+      check "file attributes survive save" ((← tk #["file","attributes",path,"-hidden"]) == "1" && (← IO.FS.readFile path) == "attributes kept")
+      cmd #["file","attributes",path,"-hidden","0"]
+    else
+      discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["640",path]}
+      let doc ← openDocument path
+      discard <| saveDocument doc "mode kept" path
+      check "file permissions survive save" ((← tk #["expr",← tk #["file","attributes",path,"-permissions"]]) == "416")
     cmd #["set","::oversizeFile",path]
     script "set fd [open $::oversizeFile r+]; chan truncate $fd 16777217; close $fd"
     expectFailure "oversized sparse file is rejected before decoding" (discard <| openDocument path)
     check "oversize read does not alter the file" ((← tk #["file","size",path]) == "16777217")
     let link := path++"-large-link"
-    discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",path,link]}
-    try expectFailure "oversized file through symlink is rejected" (discard <| openDocument link)
-    finally IO.FS.removeFile link
+    if ← makeTestLink path link then
+      try expectFailure "oversized file through symlink is rejected" (discard <| openDocument link)
+      finally IO.FS.removeFile link
+    else IO.println "SKIP: oversized file through symlink (this Windows account may not create symbolic links)"
     script "set fd [open $::oversizeFile r+]; chan truncate $fd 8388609; close $fd"
     expectFailure "decoded text over 8 MiB is rejected" (discard <| openDocument path)
     for seed in ([{}, {bom:=true,newline:="\r\n"}, {newline:="\r"}] : List Document) do
@@ -1732,26 +1763,33 @@ def selfTests : IO Unit := do
     check "bounded reader accepts exact size" ((← readFileNative path 5 true) == some "small".toUTF8)
     expectFailure "embedded NUL in filename is rejected" (discard <| readOptional (path++"\u0000suffix"))
     expectFailure "directory is rejected as a document" (discard <| readOptional (temp.parent.getD ".").toString)
-    let fifo := path++"-fifo"
-    discard <| IO.Process.output {cmd:="/usr/bin/mkfifo",args:=#[fifo]}
-    try expectFailure "FIFO is rejected without waiting for a writer" (discard <| readOptional fifo)
-    finally IO.FS.removeFile fifo
+    if onWindows then
+      -- Windows has no FIFOs in the file system; a console device is its special file.
+      expectFailure "console device is rejected without waiting for input" (discard <| readOptional "CONIN$")
+    else
+      let fifo := path++"-fifo"
+      discard <| IO.Process.output {cmd:="/usr/bin/mkfifo",args:=#[fifo]}
+      try expectFailure "FIFO is rejected without waiting for a writer" (discard <| readOptional fifo)
+      finally IO.FS.removeFile fifo
 
   finally
     if ← temp.pathExists then IO.FS.removeFile temp
   localMode.set false
-  let large := String.ofList (List.replicate 200000 'x')
-  let (_,task) ← launchShell "cat; printf error >&2" large
+  -- The same shell checks, written for cmd.exe on Windows.
+  let large := if onWindows then String.join (List.replicate 2000 (String.ofList (List.replicate 99 'x') ++ "\n"))
+    else String.ofList (List.replicate 200000 'x')
+  let (_,task) ← launchShell (if onWindows then "findstr \"^\" & (<nul set /p \"=error\") 1>&2 & exit 0" else "cat; printf error >&2") large
   let out ← IO.ofExcept task.get
   check "async shell drains large input and both output streams" (out.stdout == large && out.stderr == "error" && out.exitCode == 0)
-  let (child,task) ← launchShell "sleep 20" ""
+  let started ← IO.monoMsNow
+  let (child,task) ← launchShell (if onWindows then "ping -n 21 127.0.0.1 >nul" else "sleep 20") ""
   stopShell child
   discard <| IO.ofExcept task.get
-  check "shell cancellation reaps process group" (← IO.hasFinished task)
-  let (_,task) ← launchShell "printf failure >&2; exit 7" ""
+  check "shell cancellation reaps process group" ((← IO.hasFinished task) && (!onWindows || (← IO.monoMsNow) - started < 10000))
+  let (_,task) ← launchShell (if onWindows then "(<nul set /p \"=failure\") 1>&2 & exit 7" else "printf failure >&2; exit 7") ""
   let out ← IO.ofExcept task.get
   check "shell captures failure status" (out.exitCode == 7 && out.stderr == "failure")
-  let (_,overflow) ← launchShell "yes x" ""
+  let (_,overflow) ← launchShell (if onWindows then "for /L %i in (0,0,1) do @echo x" else "yes x") ""
   expectFailure "unbounded shell output is stopped at the stream limit" (discard <| IO.ofExcept overflow.get)
   check "oversized shell task is reaped" (← IO.hasFinished overflow)
   expectFailure "Local mode cannot be re-enabled after exporting" (setLocalMode true)
@@ -1764,6 +1802,9 @@ def guiTests : IO Unit := do
   initializePolicy
   cmd #["wm","withdraw","."]
   let id ← newWindow
+  if onWindows then
+    check "GUI editor font uses the chosen monospace family"
+      ((← tk #["font","actual",← tk #[(← getWindow id).pane,"cget","-font"],"-family"]) == (← monoFamily))
   -- Modal dialogs become failures in the automated GUI suite.
   script "rename tk_messageBox original_messageBox; proc tk_messageBox {args} {error $args}"
   script "set ::editorTestErrors {}; proc bgerror {message} {lappend ::editorTestErrors $message}"
@@ -1851,8 +1892,10 @@ def guiTests : IO Unit := do
   check "GUI Lean callback and macro replay" ((← contents id) == "XXabc")
   install id {text:="input"}
   dispatch id "select_all" #[]
-  startShell id "tr a-z A-Z" true false
-  for _ in [0:200] do
+  startShell id (if onWindows then "powershell -NoProfile -Command \"[Console]::Out.Write([Console]::In.ReadToEnd().ToUpper())\""
+    else "tr a-z A-Z") true false
+  -- PowerShell can take a few seconds to start on a cold Windows machine.
+  for _ in [0:(if onWindows then 2000 else 200)] do
     if (← getWindow id).job.isNone then break
     IO.sleep 10; cmd #["update"]
   check "GUI asynchronous shell filter" ((← contents id) == "INPUT" && (← getWindow id).job.isNone)
@@ -1871,6 +1914,9 @@ def guiTests : IO Unit := do
   splitPane id
   let split := (← getWindow id).pane
   activateWindow other
+  -- Map the new pane before clicking it: Tk on Windows and X11 drops pointer
+  -- events generated for a window that is not mapped yet.
+  cmd #["update"]
   cmd #["event","generate",split,"<ButtonPress-1>","-x","15","-y","15"]
   cmd #["event","generate",split,"<ButtonRelease-1>","-x","15","-y","15"]
   cmd #["update"]

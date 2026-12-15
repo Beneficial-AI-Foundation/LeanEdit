@@ -153,7 +153,8 @@ swap, crash reports, native dialogs, cloud sync or other programs.
 
 Preferences live at
 `~/Library/Preferences/local.productivity.LeanEdit.preferences`
-(Linux: `~/.config/leanedit.preferences`).
+(Linux: `~/.config/leanedit.preferences`; Windows: `%USERPROFILE%\.config\leanedit.preferences`,
+or below `HOME` when that variable is set).
 Turning persistence OFF writes OFF once while the previous setting is ON, then
 suppresses subsequent preference writes, including after restart. Enabling it
 explicitly permits writing again. A failed transition shows an error; the current
@@ -198,6 +199,31 @@ python3 SRC/BUILD/build.py --toolchain ~/.elan/toolchains/leanprover--lean4---v4
 ```
 
 The VeriApps release build for Linux is the `[build]` section of `veriapps-build.toml`.
+
+## Windows
+
+The same sources build for x86_64 Windows (10 version 1903 or later, Server 2022).
+`SRC/NATIVE/bridge.c` has Win32 versions of the file, process and main-thread functions;
+no specification or proof changes. The result is `dist/LeanEdit/`: `LeanEdit.exe`,
+`tcl90.dll`, `tcl9tk90.dll`, script libraries in `lib\` and `licenses\`.
+
+- Shortcuts use Control; the editor font is Cascadia Mono, Consolas or Lucida Console.
+- Files are read through handles: regular disk files only, and UNC paths and network
+  drives count as remote in Local mode. A save resolves links, writes a temporary file
+  beside the target and swaps it in with `ReplaceFileW` (which keeps attributes and the
+  ACL), or `MoveFileExW` for a new file.
+- The Lean code starts programs by their POSIX names. On Windows `editor_process_spawn`
+  in `bridge.c` runs `/bin/sh -c COMMAND` as `cmd.exe /d /s /c "COMMAND"` and `xdg-open`
+  as `explorer.exe`, which opens the print preview in the default browser. Cancel ends
+  the command's whole process tree. Shell commands are therefore `cmd.exe` commands, and
+  their output must be UTF-8, as on the other systems: use `chcp 65001 >nul & ...` for a
+  command that writes non-ASCII text in the console code page.
+- `LeanEdit.exe` is a GUI program. Started from a console it attaches to it, so
+  `LeanEdit.exe --self-test | more` shows the test report.
+- The program is not Authenticode-signed and has no icon of its own yet.
+
+The VeriApps release build is `[platform.windows-x86_64]` in `veriapps-build.toml`; it runs
+`SRC/BUILD/release_windows.ps1`, which builds everything from pinned sources.
 
 Lean, Tcl/Tk, GMP and libuv license notices are included in the application.
 Tcl/Tk notices and Tcl headers are also retained in `SRC/NATIVE/vendor/`.

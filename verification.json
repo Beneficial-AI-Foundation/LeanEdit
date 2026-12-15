@@ -757,8 +757,8 @@
     }
   },
   "sha256": {
-    "SRC/BUILD/check_proofs.py": "ab9d4d0309942ea53af5cc359ba906a4bbac74a9b21fef8f47c31c79e48f52ce",
-    "SRC/LEAN/CODE/LeanEdit.lean": "0cc0b61f2851777dde616ed00da95662b4c5ebaae4c9563c0a7a88f088da0290",
+    "SRC/BUILD/check_proofs.py": "49e1b2144946642f0ac59359bc1085d1283c5f7cdf75392d974f6f6d4f3de191",
+    "SRC/LEAN/CODE/LeanEdit.lean": "c51fdec2cd0027e7bcce6d337565bbef5caf77d06334e48c36d47736c2f41d3c",
     "SRC/LEAN/PROOF/All.lean": "3c88c9bd58129ed420ad7a97b4764144de34a9bc69ad19c5b842b76afa4cb5b2",
     "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
     "SRC/LEAN/PROOF/Editing.lean": "fde711c30764a4a1613861f1c6c4df7d0a60be9602a4b4f0df94a980b76f90db",
@@ -804,6 +804,6 @@
     "SRC/LEAN/TCL/resource_guard_tests.tcl": "21ea6f611201bc54949b76ee325ff9e3c5564b8e65248b033050303a7fc09a0f",
     "SRC/LEAN/lakefile.toml": "38ab37e73ad1ad476e658d57b93555f3f5f7012a67b7d73172dbe5550e63a286",
     "SRC/LEAN/lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47",
-    "SRC/NATIVE/bridge.c": "4f6bfb871278200744909992361443c88ab389db6516ba14d8446f50e2fe9d58"
+    "SRC/NATIVE/bridge.c": "44b7a7f037e28b20352030a638d5b73b3ae1288a883c95f6dd2daa620fb258b2"
   }
 }
