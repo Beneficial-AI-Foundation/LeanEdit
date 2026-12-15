@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Compile Lean -> C -> native macOS app or Linux install tree; Python is only a build tool.
+"""Compile Lean -> C -> native macOS app, Linux or Windows install tree; Python is only a build tool.
 
     python3 SRC/BUILD/build.py [--tk-bundle vendor/tcltk-9.0.4]
     python3 SRC/BUILD/build.py --tcltk-prefix PREFIX --compat-libs DIR   (release build)
     python3 SRC/BUILD/build.py --toolchain LEAN --tk-bundle PREFIX       (Linux)
+    python SRC/BUILD/build.py --toolchain LEAN --tk-bundle PREFIX --mingw-sysroot CLANG64   (Windows)
 
 --tk-bundle is the prebuilt Tcl/Tk runtime in vendor/tcltk-9.0.4 and GMP/libuv come from
 Homebrew. The release build (SRC/BUILD/release_macos.sh, which VeriLib runs) instead passes
@@ -15,6 +16,12 @@ plus their license texts in licenses/; release_macos.sh builds both from pinned 
 On Linux --tk-bundle (or --tcltk-prefix) is a Tcl/Tk 9.0.4 install prefix (lib/libtcl9.0.so,
 lib/libtcl9tk9.0.so, lib/tcl9.0, lib/tk9.0) and the result is dist/LeanEdit, an install tree
 (bin/LeanEdit, lib/, share/); veriapps-build.toml builds that prefix from pinned sources.
+
+On Windows --tk-bundle is a MinGW Tcl/Tk 9.0.4 install prefix (bin/tcl90.dll, bin/tcl9tk90.dll,
+lib/libtcl90.dll.a, lib/libtcl9tk90.dll.a, lib/tcl9.0, lib/tk9.0), --mingw-sysroot the MSYS2
+CLANG64 folder with the C headers, and the result is dist/LeanEdit (LeanEdit.exe, the DLLs,
+lib/, licenses/) packed as dist/LeanEdit-windows-x86_64.zip; SRC/BUILD/release_windows.ps1
+builds all of it from pinned sources.
 """
 import argparse
 import os
@@ -52,6 +59,8 @@ def main():
                         help='Tcl/Tk 9.0.4 install prefix (Aqua dylibs with @rpath install names)')
     parser.add_argument('--compat-libs', type=Path,
                         help='directory with static libgmp.a, libuv.a and licenses/ (default: Homebrew /opt/homebrew)')
+    parser.add_argument('--mingw-sysroot', type=Path,
+                        help='Windows: MinGW-w64 (MSYS2 CLANG64) folder whose include/ has the C headers')
     parser.add_argument('--gui-test', action='store_true')
     parser.add_argument('--icon', type=Path, default=SOURCE / 'ASSETS/4-graphite.png')
     parser.add_argument('--stage-only', action='store_true',
@@ -62,6 +71,8 @@ def main():
     os.environ['TMPDIR'] = str(temporary)
     toolchain = options.toolchain.resolve()
     runtime = (options.tcltk_prefix or options.tk_bundle).resolve()
+    if sys.platform == 'win32':
+        return build_windows(parser, options, toolchain, runtime)
     if not (toolchain / 'bin/lean').exists():
         parser.error('Install Lean 4.35.0-rc3 or supply --toolchain.')
     if sys.platform.startswith('linux'):
@@ -267,6 +278,190 @@ def build_linux(parser, options, toolchain, prefix):
         stream.add(tree, arcname='LeanEdit')
     print('Built:', tree)
     print('Archive:', archive)
+    print('Generated C:', generated / 'LeanEdit.c')
+
+
+WINDOWS_ZIP = ROOT / 'dist/LeanEdit-windows-x86_64.zip'
+WINDOWS_DLLS = ('tcl90.dll', 'tcl9tk90.dll')
+# DLLs Windows 10 1903+ / Server 2022 itself provides (icu.dll is the system ICU
+# Lean links against); anything else LeanEdit.exe or the Tcl/Tk DLLs import
+# must ship in the tree (and so must be listed in WINDOWS_DLLS).
+WINDOWS_SYSTEM_DLLS = {'kernel32.dll', 'user32.dll', 'gdi32.dll', 'advapi32.dll', 'shell32.dll',
+                       'ole32.dll', 'oleaut32.dll', 'comdlg32.dll', 'comctl32.dll', 'imm32.dll',
+                       'winspool.drv', 'netapi32.dll', 'userenv.dll', 'ws2_32.dll', 'psapi.dll',
+                       'iphlpapi.dll', 'dbghelp.dll', 'crypt32.dll', 'bcrypt.dll', 'ucrtbase.dll',
+                       'icu.dll'}
+
+
+def pe_imports(path):
+    """Names of the DLLs a PE image imports (import directory only)."""
+    import struct
+    data = Path(path).read_bytes()
+    pe = struct.unpack_from('<I', data, 0x3C)[0]
+    sections = struct.unpack_from('<H', data, pe + 6)[0]
+    optional = pe + 24
+    size = struct.unpack_from('<H', data, pe + 20)[0]
+    magic = struct.unpack_from('<H', data, optional)[0]
+    directories = optional + (112 if magic == 0x20B else 96)
+    rva = struct.unpack_from('<I', data, directories + 8)[0]
+    table = [struct.unpack_from('<IIII', data, pe + 24 + size + 40 * i + 8) for i in range(sections)]
+
+    def offset(address):
+        for virtual_size, virtual, raw_size, raw in table:
+            if virtual <= address < virtual + max(virtual_size, raw_size):
+                return raw + address - virtual
+        raise ValueError(f'{path}: RVA {address:#x} outside sections')
+    names, entry = [], offset(rva)
+    while True:
+        fields = struct.unpack_from('<IIIII', data, entry)
+        if not any(fields):
+            return names
+        start = offset(fields[3])
+        names.append(data[start:data.index(b'\0', start)].decode('ascii'))
+        entry += 20
+
+
+def deterministic_zip(tree, archive, epoch):
+    """Zip `tree` as `<tree name>/...` with sorted entries, one fixed timestamp
+    (SOURCE_DATE_EPOCH, UTC, clamped to the zip epoch 1980) and fixed attributes,
+    so the same files always give the same bytes."""
+    import time
+    import zipfile
+    stamp = time.gmtime(max(epoch, 315532800))[:6]
+    entries = sorted(tree.rglob('*'), key=lambda p: p.relative_to(tree).as_posix())
+    if archive.exists():
+        archive.unlink()
+    with zipfile.ZipFile(archive, 'w') as stream:
+        for path in [tree] + entries:
+            name = tree.name + '/' + path.relative_to(tree).as_posix() if path != tree else tree.name
+            if path.is_dir():
+                info = zipfile.ZipInfo(name + '/', stamp)
+                info.external_attr = (0o40755 << 16) | 0x10
+                info.create_system = 3
+                stream.writestr(info, b'')
+            else:
+                info = zipfile.ZipInfo(name, stamp)
+                info.external_attr = (0o100644 << 16) | 0x20
+                info.create_system = 3
+                info.compress_type = zipfile.ZIP_DEFLATED
+                stream.writestr(info, path.read_bytes(), compresslevel=9)
+
+
+def remove_tree(path):
+    """shutil.rmtree that also removes read-only files (Tcl installs its scripts read-only;
+    Windows refuses to delete those)."""
+    import stat
+
+    def writable(function, name, _):
+        os.chmod(name, stat.S_IWRITE)
+        function(name)
+    shutil.rmtree(path, onerror=writable)
+
+
+def build_windows(parser, options, toolchain, prefix):
+    """Windows layout: dist/LeanEdit/{LeanEdit.exe, Tcl/Tk DLLs, lib/, licenses/}.
+
+    Lean's Windows toolchain (clang targeting x86_64-w64-windows-gnu, UCRT)
+    compiles and links everything; it ships import libraries but no C library
+    headers, so bridge.c takes the MinGW-w64 headers from --mingw-sysroot (the
+    MSYS2 CLANG64 environment that also built Tcl/Tk). The executable uses the
+    GUI subsystem; Lean's own manifest (UTF-8 active code page) is linked in."""
+    if not (toolchain / 'bin/lean.exe').exists():
+        parser.error('Supply --toolchain with the Lean 4.35.0-rc3 Windows release (bin/lean.exe).')
+    sysroot = options.mingw_sysroot
+    if sysroot is None or not (sysroot / 'include/windows.h').exists():
+        parser.error('Supply --mingw-sysroot with a MinGW-w64 root containing include/windows.h '
+                     '(e.g. C:/msys64/clang64).')
+    sysroot = sysroot.resolve()
+    for name in WINDOWS_DLLS:
+        if not (prefix / 'bin' / name).exists():
+            parser.error(f'--tk-bundle must be a Tcl/Tk 9.0.4 MinGW prefix containing bin/{name}.')
+    for name in ('libtcl90.dll.a', 'libtcl9tk90.dll.a'):
+        if not (prefix / 'lib' / name).exists():
+            parser.error(f'Tcl/Tk prefix lacks the import library lib/{name}.')
+    for name in ('tcl9.0', 'tk9.0'):
+        if not (prefix / 'lib' / name / ('init.tcl' if name == 'tcl9.0' else 'tk.tcl')).exists():
+            parser.error(f'Tcl/Tk prefix lacks lib/{name} script library.')
+    BUILD.mkdir(exist_ok=True)
+    generated = BUILD / 'native'
+    generated.mkdir(exist_ok=True)
+    run(toolchain / 'bin/lean.exe', '-R', SOURCE / 'LEAN', '-c', generated / 'LeanEdit.c', SOURCE / 'LEAN/CODE/LeanEdit.lean')
+    tree = TREE
+    if tree.exists():
+        remove_tree(tree)
+    resources, licenses = tree / 'lib', tree / 'licenses'
+    for folder in (resources, licenses):
+        folder.mkdir(parents=True, exist_ok=True)
+    for name in WINDOWS_DLLS:
+        shutil.copy2(prefix / 'bin' / name, tree / name)
+    # Script libraries and the Tcl 9 module path (tcl9/9.0/*.tm); the bridge
+    # points TCL_LIBRARY/TK_LIBRARY at lib\tcl9.0 and lib\tk9.0.
+    for name in ('tcl9.0', 'tk9.0', 'tcl9'):
+        if (prefix / 'lib' / name).exists():
+            shutil.copytree(prefix / 'lib' / name, resources / name, symlinks=False)
+    (resources / 'native-startup.tcl').write_bytes(
+        b'# LeanEdit has a native Lean entry point.\n'
+        b'# This startup marker prevents Tk from creating an interactive Wish console.\n')
+    # bridge.c needs the full C library and Win32 headers. leanc's include path
+    # holds only a reduced set of compiler headers (and a two-function windows.h
+    # stub), so compile the bridge with the same Lean clang but the sysroot's
+    # compiler and MinGW-w64 headers, then let leanc compile the generated C
+    # and link everything with its usual flags.
+    clang_headers = sorted((sysroot / 'lib/clang').glob('*/include'))
+    if not clang_headers:
+        parser.error('--mingw-sysroot lacks lib/clang/<version>/include (install its clang).')
+    # Source and Lean header paths (lean.h's __FILE__) must not depend on where
+    # the tree or the toolchain lives; leanc spells its include dir with a
+    # lower-case drive letter.
+    lean_dir = str(toolchain)
+    prefix_map = ['-ffile-prefix-map=' + str(ROOT) + '=.',
+                  '-ffile-prefix-map=' + lean_dir + '=lean',
+                  '-ffile-prefix-map=' + lean_dir[:1].lower() + lean_dir[1:] + '=lean']
+    bridge = BUILD / 'bridge-windows.o'
+    run(toolchain / 'bin/clang.exe', '--target=x86_64-w64-windows-gnu', '-O2', *prefix_map,
+        '-nostdinc', '-isystem', clang_headers[-1], '-isystem', sysroot / 'include',
+        '-I', toolchain / 'include', '-I', SOURCE / 'NATIVE/vendor/tcl9.0.4',
+        '-c', SOURCE / 'NATIVE/bridge.c', '-o', bridge)
+    # No timestamps or build paths in the image: the same inputs give the same bytes.
+    # Programs start through bridge.c's editor_process_spawn (cmd.exe, default browser).
+    run(toolchain / 'bin/leanc.exe', '-O2', *prefix_map, '-Dlean_io_process_spawn=editor_process_spawn',
+        '-o', tree / 'LeanEdit.exe', generated / 'LeanEdit.c', bridge,
+        '-L', prefix / 'lib', '-ltcl90', '-ltcl9tk90',
+        '-Wl,--subsystem,windows', '-Wl,--no-insert-timestamp', '-Wl,--build-id=none')
+    imports = {tree / name: pe_imports(tree / name) for name in ('LeanEdit.exe',) + WINDOWS_DLLS}
+    for image, names in imports.items():
+        foreign = [n for n in names if n.lower() not in WINDOWS_SYSTEM_DLLS | set(WINDOWS_DLLS)
+                   and not n.lower().startswith('api-ms-win-crt-')]
+        print(image.name, 'imports', ', '.join(names))
+        if foreign:
+            parser.error(f'{image.name} needs DLLs that are not shipped: {", ".join(foreign)}')
+    shutil.copy2(toolchain / 'LICENSE', licenses / 'Lean-LICENSE')
+    # Lean's LICENSES also covers the GMP, libuv, LLVM libc++/libunwind and MinGW-w64
+    # runtime code linked from its toolchain.
+    shutil.copy2(toolchain / 'LICENSES', licenses / 'Lean-dependencies.txt')
+    for name in ('Tcl-license.terms', 'Tk-license.terms'):
+        shutil.copy2(SOURCE / 'NATIVE/vendor' / name, licenses / name)
+    # The Tcl/Tk DLLs contain MinGW-w64 CRT startup code from the sysroot.
+    crt = sysroot / 'share/licenses/crt'
+    if crt.is_dir():
+        for item in sorted(crt.iterdir()):
+            if item.is_file():
+                shutil.copy2(item, licenses / ('mingw-w64-' + item.name))
+    shutil.copy2(SOURCE / 'DOC/README.txt', tree / 'README.txt')
+    # A GUI-subsystem program: collect its output through pipes.
+    for flag in ['--self-test'] + (['--gui-self-test'] if options.gui_test else []):
+        print('+', tree / 'LeanEdit.exe', flag, flush=True)
+        test = subprocess.run([str(tree / 'LeanEdit.exe'), flag], cwd=ROOT, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        sys.stdout.flush()
+        sys.stdout.buffer.write(test.stdout)
+        sys.stdout.buffer.flush()
+        if test.returncode:
+            raise SystemExit(f'LeanEdit.exe {flag} failed with exit status {test.returncode}')
+    epoch = int(os.environ.get('SOURCE_DATE_EPOCH', '315532800'))
+    deterministic_zip(tree, WINDOWS_ZIP, epoch)
+    print('Built:', tree)
+    print('Archive:', WINDOWS_ZIP)
     print('Generated C:', generated / 'LeanEdit.c')
 
 

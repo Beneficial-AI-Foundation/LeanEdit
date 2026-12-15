@@ -28,6 +28,13 @@ shows messages only in Terminal. Atomic saves use temporary files beside the tar
 These are component proofs; C/Tcl/macOS behavior, paging, crash reports, other
 programs and cloud sync are not verified. Desktop GUI validation is outstanding.
 
+WINDOWS
+The same 1.3.0 sources build for x86_64 Windows 10 (1903) or later. Open LeanEdit.exe.
+Shortcuts use Control. Shell commands run with cmd.exe and Print opens the preview in
+the default browser. Preferences are stored in
+%USERPROFILE%\.config\leanedit.preferences. In Local mode, UNC paths and network drives
+are remote volumes. Run the self-tests with: LeanEdit.exe --self-test | more
+
 HISTORICAL RELEASE NOTES (behaviors below may be superseded by 1.3.0)
 
 LeanEdit 1.2.2 — the NEdit-style editor rewritten in Lean
