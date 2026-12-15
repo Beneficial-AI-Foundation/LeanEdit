@@ -1914,9 +1914,9 @@ def guiTests : IO Unit := do
   splitPane id
   let split := (← getWindow id).pane
   activateWindow other
-  -- Map the new pane before clicking it: Tk on Windows drops pointer events
-  -- generated for a window that is not mapped yet.
-  if onWindows then cmd #["update"]
+  -- Map the new pane before clicking it: Tk on Windows and X11 drops pointer
+  -- events generated for a window that is not mapped yet.
+  cmd #["update"]
   cmd #["event","generate",split,"<ButtonPress-1>","-x","15","-y","15"]
   cmd #["event","generate",split,"<ButtonRelease-1>","-x","15","-y","15"]
   cmd #["update"]
