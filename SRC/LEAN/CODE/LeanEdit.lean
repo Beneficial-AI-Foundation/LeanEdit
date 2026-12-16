@@ -469,6 +469,36 @@ def ask (id title prompt initial : String) : IO (Option String) := do
   if truth (← tk #["set",id++"_accepted"]) then return some (← tk #["set",id++"_answer"])
   return none
 
+-- A question with its own buttons; returns the chosen value, or "" for Escape or closing.
+-- Built like ask: transient for, raised with and centred on the window it is about.
+def choose (id title body : String) (buttons : List (String × String)) : IO String := do
+  let dialog := id++".choice"
+  if ← widgetExists dialog then cmd #["destroy",dialog]
+  cmd #["toplevel",dialog]; cmd #["wm","title",dialog,title]; cmd #["wm","transient",dialog,id]
+  cmd #["label",dialog++".label","-text",body,"-wraplength","440","-justify","left"]
+  cmd #["pack",dialog++".label","-padx","20","-pady","12"]
+  cmd #["frame",dialog++".buttons"]; cmd #["pack",dialog++".buttons","-padx","12","-pady","10"]
+  cmd #["set",id++"_choice",""]
+  for ((label,value),index) in buttons.zipIdx do
+    let button := dialog++s!".buttons.b{index}"
+    cmd #["button",button,"-text",label,"-command",s!"set {id}_choice {value}; destroy {dialog}"]
+    cmd #["pack",button,"-side","left","-padx","4"]
+  cmd #["bind",dialog,"<Escape>","destroy "++dialog]
+  raiseWindow id; cmd #["::tk::PlaceWindow",dialog,"widget",id]
+  -- The last button is Cancel: the safe choice has the focus.
+  cmd #["grab","set",dialog]; cmd #["focus",dialog++s!".buttons.b{buttons.length-1}"]
+  cmd #["tkwait","window",dialog]
+  tk #["set",id++"_choice"]
+
+/-- Which save conflict applies (LIN-4), from what Save compares: the destination after
+    resolving links, the document's own file, its recorded original and what is there now. -/
+def conflictKind (docPath resolved : String) (original existing : Option ByteArray) : String :=
+  if resolved != docPath then "exists"
+  else match original, existing with
+    | some _, none => "deleted"
+    | none, some _ => "created"
+    | _, _ => "changed"
+
 def save (id : String) (saveAs := false) : IO Bool := do
   let w ← getWindow id
   let mut path := w.doc.path
@@ -479,8 +509,26 @@ def save (id : String) (saveAs := false) : IO Bool := do
   let doc ← try saveDocument w.doc text path
     catch e =>
       if (toString e).contains 'C' && (toString e).startsWith "CONFLICT:" then
-        if (← message id "File already exists or changed" "The destination exists or changed on disk. Overwrite it?" "yesno") == "yes" then saveDocument w.doc text path true
-        else return false
+        -- Say which case applies, and offer Save As and Reload besides Overwrite.
+        let resolved ← try canonical path catch _ => pure path
+        let existing ← try readOptional resolved catch _ => pure (some ByteArray.empty)
+        let name := (System.FilePath.mk resolved).fileName.getD resolved
+        let keep := "\n\nOverwrite replaces it with your version. Save As… keeps both."
+        let (title,body,buttons) := match conflictKind w.doc.path resolved w.doc.original existing with
+          | "exists" => ("File already exists", s!"{name} already exists in that folder.\n\nReplace overwrites it with this document.",
+              [("Replace","overwrite"),("Choose Another Name…","saveas"),("Cancel","cancel")])
+          | "deleted" => ("File deleted on disk", s!"{name} was deleted or moved by another program since you opened it.\n\nOverwrite saves your version there again. Save As… saves it somewhere else.",
+              [("Overwrite","overwrite"),("Save As…","saveas"),("Cancel","cancel")])
+          | "created" => ("File created on disk", s!"A file named {name} was created by another program since you started this document."++keep++" Reload shows that file instead (your unsaved text is lost).",
+              [("Overwrite","overwrite"),("Save As…","saveas"),("Reload","reload"),("Cancel","cancel")])
+          | _ => ("File changed on disk", s!"{name} was changed by another program since you opened or last saved it."++keep++" Reload shows the version on disk instead (your unsaved changes are lost).",
+              [("Overwrite","overwrite"),("Save As…","saveas"),("Reload","reload"),("Cancel","cancel")])
+        match ← choose id title body buttons with
+        | "overwrite" => saveDocument w.doc text path true
+        -- Queued, not called: save would otherwise have to call itself.
+        | "saveas" => cmd #["after","idle",← actionScript id #["save","1"]]; return false
+        | "reload" => cmd #["after","idle",← actionScript id #["revert"]]; return false
+        | _ => return false
       else throw e
   change id fun current => {current with doc,seen:=doc.original,unavailable:=false}
   updateStatus id
@@ -1885,6 +1933,11 @@ def selfTests : IO Unit := do
   expectFailure "unbounded shell output is stopped at the stream limit" (discard <| IO.ofExcept overflow.get)
   check "oversized shell task is reaped" (← IO.hasFinished overflow)
   expectFailure "Local mode cannot be re-enabled after exporting" (setLocalMode true)
+  check "save conflict names its case"
+    (conflictKind "/d/a.txt" "/d/b.txt" none (some ByteArray.empty) == "exists"
+      && conflictKind "/d/a.txt" "/d/a.txt" (some ByteArray.empty) none == "deleted"
+      && conflictKind "/d/a.txt" "/d/a.txt" none (some ByteArray.empty) == "created"
+      && conflictKind "/d/a.txt" "/d/a.txt" (some ByteArray.empty) (some "x".toUTF8) == "changed")
   check "every keyboard shortcut has a menu-style description"
     (shortcuts.all fun (_,args) => !(shortcutDescription args).startsWith "(")
   check "shortcut list uses the menu wording for Redo and Save As"
