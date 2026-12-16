@@ -72,6 +72,13 @@ def inspect_consolidation(modules, specs):
     return catalogue
 
 
+def inspect_toolchain():
+    """The root lean-toolchain (VeriApps Guide) and the Lake project's copy must agree."""
+    root, lake = (ROOT / 'lean-toolchain').read_bytes(), (LEAN_SOURCE / 'lean-toolchain').read_bytes()
+    assert root == lake, 'lean-toolchain and SRC/LEAN/lean-toolchain differ'
+    assert not root.strip().endswith(b'stable'), 'lean-toolchain must name an exact version'
+
+
 def inspect_layers():
     modules = {}
     specs, proofs = {}, {}
@@ -129,6 +136,7 @@ def inspect_layers():
 
 
 def main():
+    inspect_toolchain()
     modules, specs, proofs = inspect_layers()
     temporary = ROOT / 'tmp/build'
     temporary.mkdir(parents=True, exist_ok=True)
@@ -179,7 +187,7 @@ def main():
     for name, axioms in entries:
         found = {a.strip() for a in axioms.split(',') if a.strip()}
         assert found <= permitted, (name, found - permitted)
-    dependencies = [path for path, _ in modules.values()]
+    dependencies = [path for path, _ in modules.values()] + [ROOT / 'lean-toolchain']
     dependencies += [SOURCE / p for p in ['NATIVE/bridge.c', 'LEAN/TCL/resource_guard.tcl', 'LEAN/TCL/resource_guard_tests.tcl', 'LEAN/lakefile.toml', 'LEAN/lean-toolchain', 'LEAN/SPEC/catalogue.json', 'BUILD/check_proofs.py', 'TOOLS/specs_csv.py']]
     catalogue = json.loads((LEAN_SOURCE / 'SPEC/catalogue.json').read_text(encoding='utf-8'))
     evidence = {

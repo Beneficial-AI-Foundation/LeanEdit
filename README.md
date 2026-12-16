@@ -36,9 +36,12 @@ RAM or establish whole-application crash freedom.
 ## Source layout and dependency layers
 
 All project source lives under `SRC/`. Lean files are confined to the three
-subdirectories of `SRC/LEAN/` below. Root build commands and manual sources are
-convenience symlinks; their real files are in `SRC/BUILD/` and `SRC/DOC/`.
-Generated files, external runtime dependencies and preserved history are separate.
+subdirectories of `SRC/LEAN/` below. The root holds only configuration
+(`lean-toolchain`, `veriapps-build.toml`), generated files (`specs.csv`,
+`verification.json`, `LeanEdit.pdf`, `RELEASES/`), `LICENSE`, this README and
+`vendor/`, where a local build looks for the Tcl/Tk runtime (not in Git).
+`lean-toolchain` is also in `SRC/LEAN/`, beside the Lake project; `check_proofs.py`
+requires the two to be identical.
 
 | Path | Contents and allowed dependencies |
 | --- | --- |
@@ -49,6 +52,7 @@ Generated files, external runtime dependencies and preserved history are separat
 | `SRC/LEAN/TCL/` | Widget/clipboard policy and its tests; inside the Lake project because CODE includes them with `include_str` |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
 | `SRC/BUILD/` | Build, verification and test scripts |
+| `SRC/TOOLS/` | `specs_csv.py`, which generates `specs.csv` from the primary specifications |
 | `SRC/LAUNCH/`, `SRC/ASSETS/` | Launchers and icon source |
 | `SRC/DOC/` | Manual source and supplementary documentation |
 | `verification.json` | Specification-to-proof inventory and source fingerprints |
@@ -100,7 +104,7 @@ Provide `vendor/tcltk-9.0.4/` containing `libtcl9.0.dylib`, `libtcl9tk9.0.dylib`
 The completed app bundles these dependencies and needs no build tools to run.
 
 ```sh
-python3 rebuild.py
+python3 SRC/BUILD/rebuild.py
 ```
 
 This runs process-guard tests, compiles Lean and C, runs native tests, signs and
@@ -113,7 +117,7 @@ replace a running app or treat unavailable process inspection as proof it stoppe
 To create a separate app without replacing an existing one:
 
 ```sh
-python3 rebuild.py --stage-only
+python3 SRC/BUILD/rebuild.py --stage-only
 ```
 
 The new release path is recorded in `.leanedit-build/last-staged-release.txt`.
@@ -166,6 +170,7 @@ Print remain blocked. Opt-in test/benchmark modes use synthetic temporary files.
 
 ```sh
 python3 SRC/BUILD/check_proofs.py
+python3 SRC/TOOLS/specs_csv.py --check
 python3 SRC/BUILD/build_document.py
 ```
 

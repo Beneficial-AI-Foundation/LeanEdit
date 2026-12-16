@@ -18,7 +18,7 @@
 
 [app]
 slug = "leanedit"
-lean_toolchain = "leanprover/lean4:v4.35.0-rc3"   # must match SRC/LEAN/lean-toolchain
+lean_toolchain = "leanprover/lean4:v4.35.0-rc3"   # must match lean-toolchain (and its copy SRC/LEAN/lean-toolchain)
 platform = "linux/amd64"
 output = "LeanEdit-linux-x86_64.tar.gz"
 reproducible = true

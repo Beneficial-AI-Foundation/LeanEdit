@@ -17,7 +17,7 @@ def main():
     output = ROOT/'tmp/pdfs/leanedit-latex'
     output.mkdir(parents=True, exist_ok=True)
     subprocess.run([latexmk, '-pdf', '-interaction=nonstopmode', '-halt-on-error',
-                    '-file-line-error', '-outdir='+str(output), 'LeanEdit.tex'], cwd=ROOT, check=True)
+                    '-file-line-error', '-outdir='+str(output), 'SRC/DOC/LeanEdit.tex'], cwd=ROOT, check=True)
     shutil.copy2(output/'LeanEdit.pdf', ROOT/'LeanEdit.pdf')
     print('Compiled:',ROOT/'LeanEdit.pdf')
 

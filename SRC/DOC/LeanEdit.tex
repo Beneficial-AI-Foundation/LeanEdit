@@ -132,7 +132,7 @@ The source is in \path{SRC/}; the Tcl/Tk runtime dependency is in
 \path{vendor/tcltk-9.0.4/}, independent of generated apps. Run the following
 from the workspace root:
 \begin{verbatim}
-python3 rebuild.py
+python3 SRC/BUILD/rebuild.py
 \end{verbatim}
 This compiles Lean to C and a native application, runs 152 native tests and
 nine build-guard tests, checks 92 universal theorems and their axioms, and
@@ -140,7 +140,7 @@ compiles both this manual and the conversation record. The normal output is
 \path{dist/LeanEdit.app} with an adjacent ZIP and launchers. Build prerequisites
 and override options are listed in \path{README.md}.
 
-When process inspection is unavailable, use \code{python3 rebuild.py --stage-only}.
+When process inspection is unavailable, use \code{python3 SRC/BUILD/rebuild.py --stage-only}.
 This creates a separate release folder under \path{dist/}. The November 17 cleanup
 rebuilt from source this way and moved the fresh release into the previously
 absent normal output paths. The signature and all native checks pass; desktop
@@ -518,7 +518,7 @@ so this refactor does not claim a measured reduction in binary size.
 \textbf{Primary promises versus supporting statements.} The specification
 layer has two top-level folders: \path{SPECS_FOR_HUMANS/} and
 \path{SECONDARY_SPECS/}. Each contains three category folders, in the order of the VeriApps Guide:
-\path{Privacy & Security/}, \path{Stability/} and \path{Correctness/}.
+\mbox{\texttt{Privacy \& Security/}}, \path{Stability/} and \path{Correctness/}.
 Across these folders,
 18 user-facing specifications have descriptions marked \code{/--PRIMARY SPEC};
 74 supporting contracts use \code{/--SECONDARY SPEC}. Four shared vocabulary

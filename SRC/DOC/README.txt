@@ -197,12 +197,12 @@ Print opens a local HTML preview in your browser, where Command-P prints it.
 
 BUILD (from the parent project directory)
 
-  python3 rebuild.py
+  python3 SRC/BUILD/rebuild.py
 
 This rebuilds the app, runs native and build-guard tests, checks all 51 Lean
 theorems, and compiles LeanEdit.pdf and answers.pdf. For only the app, use
 python3 SRC/BUILD/build.py. In restricted sessions, use
-python3 rebuild.py --stage-only to create a separate release.
+python3 SRC/BUILD/rebuild.py --stage-only to create a separate release.
 
 Build prerequisites: Lean 4.35.0-rc3, Python 3 with Pillow, Apple Command Line
 Tools, Homebrew GMP and
