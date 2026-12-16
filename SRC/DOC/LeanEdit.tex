@@ -48,7 +48,7 @@ LeanEdit 1.3.0 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 30 November 2026
 \vspace{8pt}\hrule\vspace{8pt}
 \note{\textbf{Current status.} LeanEdit 1.3.0 adds Local mode (on at startup),
 lossless-save checks, private clipboard routing, settings-only preferences and file-write gates.
-There are \textbf{152 native test assertions}, \textbf{9 build-guard tests}, and
+There are \textbf{156 native test assertions}, \textbf{9 build-guard tests}, and
 \textbf{92 checked Lean theorems}. These are selected component proofs, not a
 whole-app crash-freedom or machine-wide confidentiality theorem. Desktop GUI
 validation remains unavailable in this restricted session.}
@@ -134,7 +134,7 @@ from the workspace root:
 \begin{verbatim}
 python3 rebuild.py
 \end{verbatim}
-This compiles Lean to C and a native application, runs 152 native tests and
+This compiles Lean to C and a native application, runs 156 native tests and
 nine build-guard tests, checks 92 universal theorems and their axioms, and
 compiles both this manual and the conversation record. The normal output is
 \path{dist/LeanEdit.app} with an adjacent ZIP and launchers. Build prerequisites
@@ -347,7 +347,9 @@ cases, invalid UTF-8 after a BOM, unchanged reload, and a leading-BOM counterexa
 Version 1.2.0 adds 36 assertions for admission boundaries, no-effect rejection,
 Local-mode clipboard/selection routes, settings-only preference gates, lossy-save rejection, edited save/reload, oversized/sparse/symlink files, NUL paths,
 directories and FIFOs, bounded shell output, and the Tcl mutation/undo policy.
-The current command reports \textbf{152 passed}; baseline IDs remain unchanged.
+Four assertions check the print preview page: long lines wrap, a leading blank line stays,
+NUL is visible and HTML is escaped.
+The current command reports \textbf{156 passed}; baseline IDs remain unchanged.
 Eight Tcl policy checks use a fake widget boundary in the headless suite; actual
 widgets, the private clipboard, and window/pane limits are exercised by the GUI suite.
 
@@ -818,10 +820,10 @@ root is a convenience symlink, and \path{LeanEdit.pdf} is the rendered result. R
 revision; subsequent work on this document should deliver a newly compiled PDF
 alongside the updated source.
 
-\textbf{Evidence for this edition.} The current native suite reported 152 passes;
+\textbf{Evidence for this edition.} The current native suite reported 156 passes;
 the 61 baseline assertions are catalogued above. The checker accepted 92 named
 universal theorems. The application source digest is:
-{\small\begin{quote}\path{8b4310f3244dd49315dcf3aadbf2b826da3f2830336bce39c8be2a41046e20cf}\end{quote}}
+{\small\begin{quote}\path{2430323c1516d930b38204382888f40ad291cc203dadbe13872d175dd025b81a}\end{quote}}
 The full audit, proof digest and exact toolchain version are in
 \code{verification.json}. These records bind this proof run to its
 source; a later source change requires another check.

@@ -55,6 +55,7 @@ extern lean_object *editor_private_clipboard(lean_object *, lean_object *);
 extern uint8_t editor_preferences_path_allowed(lean_object *, lean_object *);
 extern uint8_t editor_preferences_payload_allowed(lean_object *);
 static Tcl_Interp *interp;
+static int gui_test_mode;
 /* Never create automatic diagnostic files or log document/error contents. */
 static void trace_startup(const char *stage) { (void)stage; }
 static lean_object *failure(const char *message) {
@@ -219,6 +220,12 @@ __attribute__((constructor)) static void editor_configure_main_thread(void) {
 #endif
     set_env("LEAN_MAIN_USE_THREAD", "0");
 }
+/* The GUI self-test prints a PASS/FAIL report, which must survive Tk's stdio
+   redirect when stdin is /dev/null (CI, launchd, non-interactive shells). */
+lean_object *editor_enable_gui_test_mode(void) {
+    gui_test_mode = 1;
+    return lean_io_result_mk_ok(lean_box(0));
+}
 lean_object *editor_is_main_thread(void) {
     return lean_io_result_mk_ok(lean_box(on_main_thread()));
 }
@@ -302,7 +309,21 @@ lean_object *editor_tk_init(uint8_t gui) {
     Tcl_CreateObjCommand2(interp,"editor",event_callback,NULL,NULL);
     if (gui) {
         trace_startup("initializing Tk");
-        if (Tk_Init(interp) != TCL_OK) return result(TCL_ERROR);
+#ifdef _WIN32
+        int code = Tk_Init(interp);
+#else
+        /* With stdin at /dev/null, macOS Tk sends stdout/stderr to /dev/null.
+           Restore them in test mode so results and failures stay visible. */
+        int saved_out = -1, saved_err = -1;
+        if (gui_test_mode) {
+            fflush(stdout); fflush(stderr);
+            saved_out = dup(STDOUT_FILENO); saved_err = dup(STDERR_FILENO);
+        }
+        int code = Tk_Init(interp);
+        if (saved_out >= 0) { fflush(stdout); dup2(saved_out, STDOUT_FILENO); close(saved_out); }
+        if (saved_err >= 0) { fflush(stderr); dup2(saved_err, STDERR_FILENO); close(saved_err); }
+#endif
+        if (code != TCL_OK) return result(TCL_ERROR);
         trace_startup("Tk initialized");
     }
     return lean_io_result_mk_ok(lean_box(0));
