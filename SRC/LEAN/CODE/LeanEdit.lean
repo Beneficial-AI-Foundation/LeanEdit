@@ -390,7 +390,12 @@ def actionScript (id : String) (args : Array String) : IO String := tk (#["list"
 def bindAction (widget key id : String) (args : Array String) (stop := true) : IO Unit := do
   cmd #["bind",widget,key,(← actionScript id args) ++ if stop then "; break" else ""]
 def feedback (id msg : String) : IO Unit := cmd #["set",id++"_feedback",msg]
-def message (id title body : String) (kind := "ok") : IO String :=
+-- Bring the window a dialog is about to the front first: the dialog is transient for
+-- it, so it could otherwise open behind another LeanEdit window (seen on Linux).
+def raiseWindow (id : String) : IO Unit := do
+  if ← widgetExists id then cmd #["wm","deiconify",id]; cmd #["raise",id]
+def message (id title body : String) (kind := "ok") : IO String := do
+  raiseWindow id
   tk #["tk_messageBox","-parent",id,"-title",title,"-message",body,"-type",kind]
 def alert (id title body : String) : IO Unit := do discard <| message id title body
 def updateStatus (id : String) : IO Unit := do
@@ -459,6 +464,7 @@ def ask (id title prompt initial : String) : IO (Option String) := do
   let accept := s!"set {id}_answer [{dialog}.entry get]; set {id}_accepted 1; destroy {dialog}"
   cmd #["button",dialog++".ok","-text","OK","-command",accept]; cmd #["pack",dialog++".ok","-pady","8"]
   cmd #["bind",dialog,"<Return>",accept]; cmd #["bind",dialog,"<Escape>","destroy "++dialog]
+  raiseWindow id; cmd #["::tk::PlaceWindow",dialog,"widget",id]
   cmd #["grab","set",dialog]; cmd #["focus",dialog++".entry"]; cmd #["tkwait","window",dialog]
   if truth (← tk #["set",id++"_accepted"]) then return some (← tk #["set",id++"_answer"])
   return none
@@ -480,9 +486,15 @@ def save (id : String) (saveAs := false) : IO Bool := do
   updateStatus id
   return true
 
+-- The name the Window menu shows, without the folder: "hello.txt" or "Untitled 2".
+def documentName (w : Window) : String :=
+  if w.doc.path == "" then "Untitled "++(w.id.drop 2).toString
+  else (System.FilePath.mk w.doc.path).fileName.getD w.doc.path
+
 def confirmDiscard (id : String) : IO Bool := do
   if !(← dirty id) then return true
-  match ← message id "Unsaved changes" "Save your changes first?" "yesnocancel" with
+  let name := documentName (← getWindow id)
+  match ← message id "Unsaved changes" s!"Save changes to {name}?\n\nYes saves them, No discards them, Cancel keeps the window open." "yesnocancel" with
   | "yes" => save id
   | "no" => return true
   | _ => return false
@@ -1057,6 +1069,9 @@ def resourceGuardScript : String := include_str "../TCL/resource_guard.tcl"
 
 def initializePolicy : IO Unit := do
   script resourceGuardScript
+  -- Windows' native message box opens in the middle of the screen. Tk's own one, which
+  -- Linux uses too, is centred on and owned by (transient for) its -parent window.
+  if onWindows then script "proc ::tk_messageBox {args} {::tk::MessageBox {*}$args}"
   cmd #["set","::leanedit::local",if ← localMode.get then "1" else "0"]
   cmd #["set","::leanedit::localChoice",if ← localMode.get then "1" else "0"]
   cmd #["set","::leanedit::textLimit",toString maxTextBytes]
