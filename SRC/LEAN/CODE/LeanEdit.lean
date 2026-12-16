@@ -447,7 +447,12 @@ def insertText (id value : String) : IO Unit := do
   deselect id
   textCmd id #["see","insert"]
 
+-- The bar checkExternal shows above the text when the file changes on disk (WIN-2).
+def clearNotice (id : String) : IO Unit := do
+  if ← widgetExists (id++".notice") then cmd #["destroy",id++".notice"]
+
 def install (id : String) (doc : Document) : IO Unit := do
+  clearNotice id
   change id fun w => {w with doc,seen:=doc.original,unavailable:=false}
   textCmd id #["delete","1.0","end"]
   textCmd id #["insert","1.0",doc.text]
@@ -539,6 +544,7 @@ def save (id : String) (saveAs := false) : IO Bool := do
         | _ => return false
       else throw e
   change id fun current => {current with doc,seen:=doc.original,unavailable:=false}
+  clearNotice id
   updateStatus id
   return true
 
@@ -929,8 +935,20 @@ def checkExternal (id : String) : IO Unit := do
     if current == w.seen then return
     change id fun c => {c with seen:=current}
     if current == w.doc.original then return
-    let warning := if ← dirty id then " Reloading will discard your unsaved changes." else ""
-    if (← message id "File changed" ("This file changed outside the editor. Reload from file?"++warning) "yesno") == "yes" then reload id false
+    -- A bar above the text, not a modal dialog: a dialog took the focus while the
+    -- user was typing, and the next keystrokes were lost (WIN-2). Reload goes through
+    -- Revert, which still asks before discarding unsaved changes.
+    let bar := id++".notice"
+    clearNotice id
+    cmd #["frame",bar,"-background","#fff3c4"]
+    cmd #["label",bar++".text","-background","#fff3c4","-anchor","w","-justify","left",
+      "-text","This file was changed by another program. Reload it, or keep your version (Save will ask before replacing the other one)."]
+    cmd #["button",bar++".reload","-text","Reload","-command",s!"destroy {bar}; "++(← actionScript id #["revert"])]
+    cmd #["button",bar++".keep","-text","Keep My Version","-command","destroy "++bar]
+    cmd #["pack",bar++".keep",bar++".reload","-side","right","-padx","4","-pady","3"]
+    cmd #["pack",bar++".text","-side","left","-fill","x","-expand","1","-padx","8"]
+    cmd #["pack",bar,"-before",id++".frame","-fill","x"]
+    cmd #["bell"]
   catch e =>
     if !w.unavailable then
       change id fun c => {c with unavailable:=true}
