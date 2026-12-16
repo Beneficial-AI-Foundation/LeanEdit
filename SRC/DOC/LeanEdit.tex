@@ -662,16 +662,18 @@ takes the original-byte-preserving branch instead.
 \subsubsection*{4. Decoder primitives and absent documents}
 \begin{samepage}
 \begin{lstlisting}
-theorem invalid_utf8_rejected (bytes : ByteArray)
+theorem invalid_utf8_rejected (path : String) (bytes : ByteArray)
     (h : ¬ bytes.IsValidUTF8) :
-    String.fromUTF8? bytes = none := by
-  simp [String.fromUTF8?, h]
+    decodeDocument path (some bytes) =
+      throw (IO.userError "This file is not valid UTF-8. Nothing was changed.")
 \end{lstlisting}
 \end{samepage}
-The source also proves that encoding any Lean string and decoding it with
-\code{String.fromUTF8?} returns that string. These are properties of the exact
-primitive used by the editor; they do not yet lift through the full BOM/newline
-processing pipeline. For every path, \code{absent_document_is_empty} proves that
+This is a property of the editor's own decoder, the one \code{openDocument} uses,
+including its leading-BOM branch: the BOM bytes EF BB BF are themselves valid UTF-8,
+so if the bytes after them were valid the whole file would be too. (Until
+16 December 2026 the statement was only about the library primitive
+\code{String.fromUTF8?}.) The source also proves that encoding any Lean string and
+decoding it with \code{String.fromUTF8?} returns that string. For every path, \code{absent_document_is_empty} proves that
 \code{decodeDocument path none} returns the empty document record with that path.
 It does not prove the operating system accurately reports absence.
 
