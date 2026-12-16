@@ -2,7 +2,7 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **0.5** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`;
+native desktop widgets. The current version is **0.7** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`;
 earlier releases were numbered 1.0.x and 1.3.0).
 
 Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
@@ -133,7 +133,7 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 0.5 passes **156 native assertions**, **9 process-guard tests** and
+Version 0.7 passes **156 native assertions**, **9 process-guard tests** and
 **92 specification/proof checks**: 18 primary guarantees and 74 supporting
 contracts, including all 78 previously established propositions (one of them
 strengthened, see above). A certificate that counts every Lean theorem shows more than 92: the proof files also
