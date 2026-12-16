@@ -1,4 +1,4 @@
-import Challenge.Definitions.SPECS_FOR_HUMANS.Correctness.Editing
+import Challenge.Definitions.PRIMARY_SPECS.Correctness.Editing
 
 namespace LeanEditProofs
 

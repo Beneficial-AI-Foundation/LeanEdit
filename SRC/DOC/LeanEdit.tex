@@ -517,8 +517,8 @@ so this refactor does not claim a measured reduction in binary size.
 
 \textbf{Primary promises versus supporting statements.} The specification
 layer has two top-level folders: \path{SPECS_FOR_HUMANS/} and
-\path{SECONDARY_SPECS/}. Each contains four category folders:
-\path{Security/}, \path{Privacy/}, \path{Stability/} and \path{Correctness/}.
+\path{SECONDARY_SPECS/}. Each contains three category folders, in the order of the VeriApps Guide:
+\path{Privacy & Security/}, \path{Stability/} and \path{Correctness/}.
 Across these folders,
 18 user-facing specifications have descriptions marked \code{/--PRIMARY SPEC};
 74 supporting contracts use \code{/--SECONDARY SPEC}. Four shared vocabulary
@@ -533,7 +533,7 @@ membership, matching description markers, module reachability and CSV/source
 agreement. The preservation rules are recorded in \path{SRC/LEAN/SPEC/catalogue.json};
 \code{verification.json} records the resulting inventory and evidence.
 
-Security has 2 primary guarantees and 5 supporting contracts; Privacy has 4 and 20;
+Privacy \& Security has 6 primary guarantees and 25 supporting contracts;
 Stability has 3 and 11; Correctness has 9 and 38. For example, the merged navigation
 spec says forward results lie between the effective starting point and the text's
 end, while backward results lie between the beginning and that starting point.

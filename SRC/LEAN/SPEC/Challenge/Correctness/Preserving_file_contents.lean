@@ -1,4 +1,4 @@
-import Challenge.Definitions.SPECS_FOR_HUMANS.Correctness.FileIntegrity
+import Challenge.Definitions.PRIMARY_SPECS.Correctness.FileIntegrity
 
 namespace LeanEditProofs
 

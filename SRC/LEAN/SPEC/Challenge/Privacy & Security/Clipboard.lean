@@ -1,4 +1,4 @@
-import Challenge.Definitions.SPECS_FOR_HUMANS.Privacy.Clipboard
+import Challenge.Definitions.PRIMARY_SPECS.«Privacy & Security».Clipboard
 
 namespace LeanEditProofs
 

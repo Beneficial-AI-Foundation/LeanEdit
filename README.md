@@ -43,8 +43,8 @@ Generated files, external runtime dependencies and preserved history are separat
 | Path | Contents and allowed dependencies |
 | --- | --- |
 | `SRC/LEAN/CODE/` | Implementation; imports neither SPEC nor PROOF |
-| `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | Primary guarantees, grouped into Security, Privacy, Stability and Correctness |
-| `SRC/LEAN/SPEC/SECONDARY_SPECS/` | Supporting contracts and shared vocabulary, grouped into the same four categories |
+| `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | Primary guarantees, grouped into Privacy & Security, Stability and Correctness |
+| `SRC/LEAN/SPEC/SECONDARY_SPECS/` | Supporting contracts and shared vocabulary, grouped into the same three categories |
 | `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
 | `SRC/LEAN/TCL/` | Widget/clipboard policy and its tests; inside the Lake project because CODE includes them with `include_str` |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
@@ -56,7 +56,7 @@ Generated files, external runtime dependencies and preserved history are separat
 Start with [the specification catalogue and its explicit limitations](SRC/LEAN/SPEC/README.md).
 The top-level folders are `SPECS_FOR_HUMANS/` (18 primary promises) and
 `SECONDARY_SPECS/` (74 supporting statements plus shared vocabulary). Each contains
-`Security/`, `Privacy/`, `Stability/` and `Correctness/`. Their
+`Privacy & Security/`, `Stability/` and `Correctness/`. Their
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC` markers are enforced by the checker.
 The 43 former primary specs are consolidated into 18 guarantees using 14 exact
 conjunctions and four unchanged primary statements. All 78 original proposition
