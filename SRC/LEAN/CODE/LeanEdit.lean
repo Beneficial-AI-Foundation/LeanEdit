@@ -1139,6 +1139,79 @@ def menuItems : List (String × List (String × Array String × String)) := [
     ("Next Document",#["switch_document","1"],""),("Previous Document",#["switch_document","-1"],"")]),
   ("Help",[("Keyboard Shortcuts",#["shortcut_help"],"F1"),("About LeanEdit",#["about"],"")])]
 
+/-- A Tk key name as the menus write it: "Control-Shift-S" becomes "Shift+Ctrl+S". -/
+def keyLabel (key : String) : String :=
+  let names := [("Control","Ctrl"),("parenleft","("),("parenright",")"),("asciicircum","^"),
+    ("apostrophe","'"),("period","."),("comma",","),("slash","/"),("backslash","\\"),("plus","+"),
+    ("equal","="),("minus","-"),("at","@"),("bracketleft","["),("bracketright","]"),("underscore","_"),
+    ("Prior","Page Up"),("Next","Page Down"),("KP_Enter","Keypad Enter"),("KP_Add","Keypad +"),
+    ("KP_Subtract","Keypad -"),("Return","Enter"),("BackSpace","Backspace"),("space","Space")]
+  let parts := (key.splitOn "-").map fun part => (names.lookup part).getD (if part.length == 1 then part.toUpper else part)
+  "+".intercalate ((parts.filter (· == "Shift")) ++ parts.filter (· != "Shift"))
+
+/-- What a shortcut does, in the words of the menus ("File > Save As…"). A trailing "0"
+    argument is the default, so ["find_next","0"] is the menu's Find Next. Bindings with
+    no menu item are described in the same style. -/
+def shortcutDescription (args : Array String) : String :=
+  let plain (a : Array String) : List String := (a.toList.reverse.dropWhile (· == "0")).reverse
+  let fromMenu := menuItems.findSome? fun (menu,items) =>
+    items.findSome? fun (label,menuArgs,_) => if plain menuArgs == plain args then some (menu++" > "++label) else none
+  match fromMenu, args.toList with
+  | some text, _ => text
+  | none, ["find_dialog","1"] => "Search > Find / Replace…, searching backward"
+  | none, ["find_dialog","0","1"] => "Search > Find / Replace…, Enter replaces"
+  | none, ["find_dialog","1","1"] => "Search > Find / Replace…, searching backward, Enter replaces"
+  | none, ["find_selection","1"] => "Search > Find Selection, backward"
+  | none, ["incremental_search","1"] => "Search > Incremental Search, backward"
+  | none, ["replace_again","0","1"] => "Replace the match, then find the next one"
+  | none, ["replace_again","1","1"] => "Replace the match, then find the previous one"
+  | none, ["replace_again","0","0"] => "Replace the next match"
+  | none, ["replace_again","1","0"] => "Replace the previous match"
+  | none, ["go_to_selected"] => "Go to the line number (line or line:column) that is selected"
+  | none, ["mark_dialog","1","1"] => "Search > Go to Mark…, extending the selection"
+  | none, ["match_bracket","1"] => "Select to the matching bracket"
+  | none, ["shift_indent","-1"] => "Shift Left by one space"
+  | none, ["shift_indent","1"] => "Shift Right by one space"
+  | none, ["insert_control"] => "Insert a control character by its number…"
+  | none, ["insert_text","\t"] => "Insert a Tab"
+  | none, ["insert_text",c] =>
+    let n := c.front.toNat
+    if c.length == 1 && (n < 32 || n == 127) then
+      s!"Insert control character {n} (^{String.singleton (Char.ofNat (if n == 127 then 63 else n+64))})"
+    else "Insert text"
+  | none, ["newline","1"] => "New line, keeping the indentation"
+  | none, ["newline","0"] => "New line, without indentation"
+  | none, ["toggle_overtype"] => "Switch between Insert and Overtype"
+  | none, ["switch_document","0"] => "Switch to the document used before"
+  | none, ["deselect"] => "Deselect"
+  | none, ["delete_span","start"] => "Delete to the start of the line"
+  | none, ["delete_span","word"] => "Delete the word before the cursor"
+  | none, ["delete_span","end"] => "Delete to the end of the line"
+  | none, ["primary_to_cursor","0","0"] => "Copy the selected text to the cursor"
+  | none, ["primary_to_cursor","1","0"] => "Move the selected text to the cursor"
+  | none, ["primary_to_cursor","0","1"] => "Copy the selected text to the cursor, as a column"
+  | none, ["primary_to_cursor","1","1"] => "Move the selected text to the cursor, as a column"
+  | none, ["activate_menu"] => "Open the File menu"
+  | none, ["move_key",key,control,shift,rect] =>
+    let ctrl := control == "1"
+    let motion := match key with
+      | "Left" => if ctrl then "Move one word left" else "Move one character left"
+      | "Right" => if ctrl then "Move one word right" else "Move one character right"
+      | "Up" => if ctrl then "Move to the previous blank line" else "Move one line up"
+      | "Down" => if ctrl then "Move to the next blank line" else "Move one line down"
+      | "Home" => if ctrl then "Move to the start of the document" else "Move to the start of the line"
+      | "End" => if ctrl then "Move to the end of the document" else "Move to the end of the line"
+      | "Prior" => if ctrl then "Scroll one page left" else "Move one page up"
+      | "Next" => if ctrl then "Scroll one page right" else "Move one page down"
+      | _ => "Move the cursor"
+    motion ++ (if rect == "1" then ", selecting a rectangle (column)" else if shift == "1" then ", extending the selection" else "")
+  | none, ["delete_span","back"] => "Delete the character before the cursor"
+  | none, ["delete_span","forward"] => "Delete the character after the cursor"
+  | none, ["set_anchor"] => "Start a selection at the cursor"
+  | none, ["extend_anchor","0"] => "Select from the selection start to the cursor"
+  | none, ["extend_anchor","1"] => "Select a rectangle (column) from the selection start to the cursor"
+  | none, _ => "(" ++ " ".intercalate args.toList ++ ")"
+
 -- Rebuild on posting, so opening, closing, renaming and dirty-state changes
 -- never leave stale document entries. Tcl list construction quotes filenames.
 def refreshWindowMenu (id : String) : IO Unit := do
@@ -1521,8 +1594,10 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
       if ← widgetExists id then cmd #["after","1500",← actionScript id #["watch"]]
   | "activate_menu" => cmd #["tk_popup",id++".menu.file",← tk #["winfo","rootx",id],← tk #["winfo","rooty",id],"0"]
   | "shortcut_help" =>
-    let help := join (shortcuts.toList.map fun (key,values) => key++"    "++values[0]!)
-    let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\n"++(if onMac then "Control shortcuts also have Command aliases on macOS.\n\n" else "")++help}
+    let help := join (shortcuts.toList.map fun (key,values) =>
+      let label := keyLabel key
+      label ++ "".pushn ' ' (24 - min 23 label.length) ++ shortcutDescription values)
+    let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\n"++(if onMac then "On macOS, Ctrl shortcuts also work with Command (Cmd).\n\n" else "")++help}
     cmd #["wm","title",target,"Keyboard Shortcuts — LeanEdit"]
   | "about" => alert id "About LeanEdit" "LeanEdit 1.3.0\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native code with leanc.\nTcl/Tk supplies the desktop widgets."
   | _ => throw <| IO.userError ("Unknown editor action: "++action)
@@ -1808,6 +1883,11 @@ def selfTests : IO Unit := do
   expectFailure "unbounded shell output is stopped at the stream limit" (discard <| IO.ofExcept overflow.get)
   check "oversized shell task is reaped" (← IO.hasFinished overflow)
   expectFailure "Local mode cannot be re-enabled after exporting" (setLocalMode true)
+  check "every keyboard shortcut has a menu-style description"
+    (shortcuts.all fun (_,args) => !(shortcutDescription args).startsWith "(")
+  check "shortcut list uses the menu wording for Redo and Save As"
+    (shortcutDescription #["undo","1"] == "Edit > Redo" && shortcutDescription #["save","1"] == "File > Save As…"
+      && keyLabel "Control-Shift-S" == "Shift+Ctrl+S")
   IO.println s!"{← testsPassed.get} native Lean tests passed."
 
 def guiTests : IO Unit := do
