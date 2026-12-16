@@ -26,8 +26,12 @@ propositions and four distinct statements that remain separate. Each merge is an
 **exact conjunction** of its component contracts, so all components must hold.
 The 39 merged components now live under `SECONDARY_SPECS/`; their original names,
 proposition bodies and proofs are preserved. Together with the 35 pre-existing
-supporting contracts, they make 74 internal contracts. All **78 original proposition
-bodies remain unchanged**, and the 14 conjunctions bring the audit to **92 proofs**.
+supporting contracts, they make 74 internal contracts. **77 of the 78 original
+proposition bodies remain unchanged**; `invalid_utf8_rejected` was strengthened on
+16 December 2026 (it now covers the app's decoder, not only the library function;
+`catalogue.json` records the previous fingerprint). The 14 conjunctions bring the
+audit to **92 proofs**. A certificate that counts every Lean theorem shows more than 92: the proof files also
+contain 11 helper lemmas (103 theorems in all at this commit).
 This reduces repetition in the human catalogue, not the guarantees established.
 
 The merges cover indentation, edited-file formatting, successful save/reload,

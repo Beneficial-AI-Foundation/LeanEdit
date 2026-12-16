@@ -2,7 +2,8 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **1.3.0**.
+native desktop widgets. The current version is **1.3.0**; the VeriApps release this
+source is for is **1.3.0-poc.7** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`).
 
 Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
 Read the [user guide and verification report](LeanEdit.pdf), especially
@@ -63,8 +64,10 @@ The top-level folders are `SPECS_FOR_HUMANS/` (18 primary promises) and
 `Privacy & Security/`, `Stability/` and `Correctness/`. Their
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC` markers are enforced by the checker.
 The 43 former primary specs are consolidated into 18 guarantees using 14 exact
-conjunctions and four unchanged primary statements. All 78 original proposition
-bodies and proofs are preserved, with merged components now internal contracts.
+conjunctions and four unchanged primary statements. 77 of the 78 original proposition
+bodies are unchanged, with merged components now internal contracts; one,
+`invalid_utf8_rejected`, was strengthened on 16 December 2026 to cover the app's own
+decoder (recorded in `SRC/LEAN/SPEC/catalogue.json`).
 The checker enforces the preservation catalogue and CSV/source agreement.
 SPEC imports no project proofs;
 `verification.json` records each statement's category and kind.
@@ -136,9 +139,11 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 1.3.0 passes **152 native assertions**, **9 process-guard tests** and
+Version 1.3.0 passes **156 native assertions**, **9 process-guard tests** and
 **92 specification/proof checks**: 18 primary guarantees and 74 supporting
-contracts, including all 78 previously established propositions.
+contracts, including all 78 previously established propositions (one of them
+strengthened, see above). A certificate that counts every Lean theorem shows more than 92: the proof files also
+contain 11 helper lemmas (103 theorems in all at this commit).
 The checker first compiles CODE alone, then SPEC with no proof artifacts, then
 checks that every named specification has its matching proof and permitted axioms.
 The proofs cover selected editor operations, not the complete native executable.
