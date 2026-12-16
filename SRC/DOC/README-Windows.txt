@@ -1,4 +1,4 @@
-LeanEdit 1.3.0 for Windows (x86_64)
+LeanEdit 0.5 for Windows (x86_64)
 ===================================
 
 LeanEdit is a text editor. Its application logic is written in Lean 4 and

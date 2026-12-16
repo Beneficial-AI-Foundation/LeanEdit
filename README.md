@@ -2,24 +2,19 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **1.3.0**; the VeriApps release this
-source is for is **1.3.0-poc.7** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`).
+native desktop widgets. The current version is **0.5** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`;
+earlier releases were numbered 1.0.x and 1.3.0).
 
 Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
 Read the [user guide and verification report](LeanEdit.pdf), especially
 Sections 3.2–3.6 for what is proved and what remains open.
 
-## Download the Mac app
+## Download
 
-**[LeanEdit 1.3.0 for Mac — Apple silicon](RELEASES/LeanEdit-AppleSilicon.zip)**
-
-Requires macOS 14 or later. Open the ZIP link above and click **Download raw file**
-on GitHub. Unzip the download and open `LeanEdit.app`.
-Sign into GitHub with access to this private repository to download it.
-
-The app ZIP and checksum are in the **[RELEASES folder](RELEASES/)** shown in
-the repository file listing above. This folder is the only place we publish app
-packages on GitHub.
+Signed app downloads, with their checksums and certificate, are on the store page,
+[veriapps.org/apps/leanedit](https://veriapps.org/apps/leanedit). Requires macOS 14
+or later on Apple silicon. Unzip the download and move `LeanEdit.app` to Applications.
+This repository holds only what is needed to build and verify LeanEdit.
 
 ## Features
 
@@ -126,8 +121,7 @@ python3 SRC/BUILD/rebuild.py --stage-only
 The new release path is recorded in `.leanedit-build/last-staged-release.txt`.
 The normal output is `dist/LeanEdit.app`, with `Open LeanEdit.command`,
 `Diagnose LeanEdit.command` and `LeanEdit-AppleSilicon.zip` beside it.
-The prepared 1.3.0 workspace release is in `dist/LeanEdit-1.3.0/`; older apps
-remain untouched when process inspection is unavailable.
+Older apps in `dist/` remain untouched when process inspection is unavailable.
 
 To override the runtime or toolchain for an app-only build:
 
@@ -139,7 +133,7 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 1.3.0 passes **156 native assertions**, **9 process-guard tests** and
+Version 0.5 passes **156 native assertions**, **9 process-guard tests** and
 **92 specification/proof checks**: 18 primary guarantees and 74 supporting
 contracts, including all 78 previously established propositions (one of them
 strengthened, see above). A certificate that counts every Lean theorem shows more than 92: the proof files also
