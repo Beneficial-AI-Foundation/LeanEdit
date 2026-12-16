@@ -167,6 +167,8 @@ def main():
     licenses = resources / 'Licenses'
     licenses.mkdir()
     shutil.copy2(toolchain / 'LICENSE', licenses / 'Lean-LICENSE')
+    if (ROOT / 'LICENSE').is_file():
+        shutil.copy2(ROOT / 'LICENSE', licenses / 'LeanEdit-LICENSE')
     shutil.copy2(toolchain / 'LICENSES', licenses / 'Lean-dependencies.txt')
     if options.compat_libs:
         texts = sorted((compat_source / 'licenses').glob('*'))
@@ -267,7 +269,10 @@ def build_linux(parser, options, toolchain, prefix):
     shutil.copy2(toolchain / 'LICENSES', licenses / 'Lean-dependencies.txt')
     for name in ('Tcl-license.terms', 'Tk-license.terms'):
         shutil.copy2(SOURCE / 'NATIVE/vendor' / name, licenses / name)
-    shutil.copy2(SOURCE / 'DOC/README.txt', resources / 'README.txt')
+    # A short README for Linux at the top of the archive (STORE-6), and LeanEdit's own license.
+    shutil.copy2(SOURCE / 'DOC/README-Linux.txt', tree / 'README.txt')
+    if (ROOT / 'LICENSE').is_file():
+        shutil.copy2(ROOT / 'LICENSE', licenses / 'LeanEdit-LICENSE')
     run(binaries / 'LeanEdit', '--self-test')
     if options.gui_test:
         run(binaries / 'LeanEdit', '--gui-self-test')
@@ -447,7 +452,10 @@ def build_windows(parser, options, toolchain, prefix):
         for item in sorted(crt.iterdir()):
             if item.is_file():
                 shutil.copy2(item, licenses / ('mingw-w64-' + item.name))
-    shutil.copy2(SOURCE / 'DOC/README.txt', tree / 'README.txt')
+    # A short README for Windows (STORE-6), and LeanEdit's own license.
+    shutil.copy2(SOURCE / 'DOC/README-Windows.txt', tree / 'README.txt')
+    if (ROOT / 'LICENSE').is_file():
+        shutil.copy2(ROOT / 'LICENSE', licenses / 'LeanEdit-LICENSE')
     # A GUI-subsystem program: collect its output through pipes.
     for flag in ['--self-test'] + (['--gui-self-test'] if options.gui_test else []):
         print('+', tree / 'LeanEdit.exe', flag, flush=True)
