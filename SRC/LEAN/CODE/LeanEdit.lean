@@ -34,7 +34,7 @@ initialize privateClipboard : IO.Ref String ← IO.mkRef ""
 
 def admitted (used limit : Nat) : Bool := decide (used ≤ limit)
 def budgetError : IO.Error := IO.userError "Resource limit exceeded. Your existing document has been kept."
-def localError : IO.Error := IO.userError "Local mode blocks this export. Change Preferences > Local mode to allow it."
+def localError : IO.Error := IO.userError "Local mode is on, so Shell commands and Print are turned off: they could send your text outside LeanEdit. To use them, turn off Preferences > Local mode."
 def withBudget {α : Type} (used limit : Nat) (body : IO α) : IO α :=
   if admitted used limit then body else throw budgetError
 
@@ -1561,6 +1561,8 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
       else pure next
     activateWindow target.id
   | "shell_command" =>
+    -- Refuse before asking for a command that Local mode would refuse anyway (LIN-3).
+    if ← localMode.get then throw localError
     if let some value ← ask id (if truth a then "Filter Selection" else "Execute Command") "Shell command" "" then
       if trim value != "" then startShell id value (truth a) false
   | "shell_line" => startShell id (← textCall id #["get","insert linestart","insert lineend"]) false true
@@ -1912,6 +1914,8 @@ def guiTests : IO Unit := do
   install id {}
   clipboard id "paste"
   check "GUI private paste restores local content" ((← contents id) == "private text")
+  expectFailure "GUI Local mode refuses Execute Command before asking" (dispatch id "shell_command" #["0"])
+  check "GUI refused Execute Command opened no prompt" !(← widgetExists (id++".prompt"))
   cmd #["set","::leanedit::textLimit","8"]
   install id {text:="12345678"}
   expectFailure "GUI widget proxy rejects growing past text budget" (textCmd id #["insert","end","x"])
