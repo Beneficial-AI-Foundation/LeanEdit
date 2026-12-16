@@ -1,4 +1,4 @@
-# How EditorLean is built for a release. VeriLib reads this file from the tagged commit,
+# How LeanEdit is built for a release. VeriLib reads this file from the tagged commit,
 # builds the app on its own machines and signs the result; VeriApps lists the download.
 #
 # It says WHAT is needed, never where to get it: VeriLib fetches every input from its own
@@ -16,9 +16,9 @@
 
 [app]
 slug = "leanedit"
-lean_toolchain = "leanprover/lean4:v4.35.0-rc3"   # must match editor_lean/lean-toolchain
+lean_toolchain = "leanprover/lean4:v4.35.0-rc3"   # must match SRC/LEAN/lean-toolchain
 platform = "linux/amd64"
-output = "EditorLean-linux-x86_64.tar.gz"
+output = "LeanEdit-linux-x86_64.tar.gz"
 reproducible = true
 
 [build]
@@ -33,19 +33,22 @@ steps = [
   "rm -rf /build/tcl/pkgs/*",
   "cd /build/tcl/unix && ./configure --prefix=/build/tcltk --disable-zipfs --without-system-libtommath && make && make install",
   "cd /build/tk/unix && ./configure --prefix=/build/tcltk --with-tcl=/build/tcltk/lib --disable-zipfs --enable-xft && make && make install",
-  # The proofs must check and reproduce the committed record exactly
-  "cp editor_lean/verification.json /build/recorded.json && EDITORLEAN_LEAN=/opt/lean/bin/lean python3 editor_lean/check_proofs.py && cmp /build/recorded.json editor_lean/verification.json",
-  # Build dist/EditorLean (runs the native self-tests)
-  "python3 editor_lean/build.py --toolchain /opt/lean --tk-bundle /build/tcltk",
+  # The specifications and proofs must check and reproduce the committed record exactly
+  "cp verification.json /build/recorded.json && LEANEDIT_LEAN=/opt/lean/bin/lean python3 SRC/BUILD/check_proofs.py && cmp /build/recorded.json verification.json",
+  # Build dist/LeanEdit (runs the native self-tests)
+  "python3 SRC/BUILD/build.py --toolchain /opt/lean --tk-bundle /build/tcltk",
   # Pack it byte for byte the same on every run: sorted names, the commit's time, owner 0, no gzip timestamp
-  "cd dist && tar --sort=name --mtime=@$SOURCE_DATE_EPOCH --owner=0 --group=0 --numeric-owner --mode=a+rX,u+w,go-w --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime -cf - EditorLean | gzip -n -9 > /out/EditorLean-linux-x86_64.tar.gz",
+  "cd dist && tar --sort=name --mtime=@$SOURCE_DATE_EPOCH --owner=0 --group=0 --numeric-owner --mode=a+rX,u+w,go-w --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime -cf - LeanEdit | gzip -n -9 > /out/LeanEdit-linux-x86_64.tar.gz",
 ]
 
-# The Lean code the certificate is about.
+# The Lean code the certificate is about: the Lake project in SRC/LEAN. CODE is the
+# implementation (the only module compiled into the app), SPEC the statements (user
+# promises in SPECS_FOR_HUMANS, supporting facts in SECONDARY_SPECS, each split into
+# Security, Privacy, Stability and Correctness; SPEC.All imports them all), PROOF the proofs.
 [lean]
-src_dir = "editor_lean"
-modules = ["EditorLean", "EditorLeanProofs", "VerificationExamples"]
-exe_root = "EditorLean"
+src_dir = "SRC/LEAN"
+modules = ["CODE.LeanEdit", "SPEC.All", "PROOF.All", "PROOF.Counterexamples"]
+exe_root = "CODE.LeanEdit"
 
 # macOS on Apple silicon. Not the Debian image: VeriLib runs it on a macOS builder with the
 # Xcode Command Line Tools and the Lean toolchain installed with elan (LEAN_TOOLCHAIN points
@@ -54,7 +57,7 @@ exe_root = "EditorLean"
 # only /out/<output> kept, run twice, outputs must match. (/deps and /out are VeriLib's
 # directories; on macOS they can be any path, e.g. via /etc/synthetic.conf.)
 # The script builds Tcl/Tk 9.0.4 (Aqua) and static GMP/libuv for macOS 14 from the sources
-# below, checks the proofs like the Linux build, builds EditorLean.app (native self-test),
+# below, checks the proofs like the Linux build, builds LeanEdit.app (native self-test),
 # signs it ad hoc and packs a deterministic ZIP.
 [platform.macos-arm64]
 platform = "darwin/arm64"
@@ -64,11 +67,11 @@ xcode_clt = "26.3"                          # CLTools_Executables 26.3.0.0.1.176
 lean_toolchain = "leanprover/lean4:v4.35.0-rc3"
 tools = ["/usr/bin/clang", "/usr/bin/make", "/usr/bin/python3", "/usr/bin/codesign", "/usr/bin/install_name_tool", "/usr/bin/strip", "/usr/bin/ditto"]
 sources = ["tcl", "tk", "gmp", "libuv"]
-output = "EditorLean-macos-arm64.zip"
+output = "LeanEdit-macos-arm64.zip"
 reproducible = true
 signing = "ad hoc (codesign --sign -); VeriLib signs the release"
 steps = [
-  "bash editor_lean/release_macos.sh /deps /out",
+  "bash SRC/BUILD/release_macos.sh /deps /out",
 ]
 
 # Third-party sources: name, version and hash only. VeriLib never uses a URL from this file.
@@ -109,8 +112,8 @@ platforms = ["macos-arm64"]
 #   - The command runs in C:\src, offline, with SOURCE_DATE_EPOCH = the commit's time. It checks
 #     every input's sha256, unpacks MSYS2 and installs the pinned CLANG64 toolchain from the local
 #     package files, builds Tcl/Tk 9.0.4 from source, checks the proofs and compares the
-#     regenerated record with editor_lean/verification.json, builds and self-tests
-#     EditorLean.exe, and packs the zip (sorted names, fixed timestamps, no PE timestamps).
+#     regenerated record with verification.json, builds and self-tests
+#     LeanEdit.exe, and packs the zip (sorted names, fixed timestamps, no PE timestamps).
 #   - Only C:\out\<output> is kept. The build runs twice in the same work_dir; the outputs must
 #     match byte for byte.
 [platform.windows-x86_64]
@@ -123,8 +126,8 @@ work_dir = 'C:\elb'           # Tcl records its install prefix in tcl90.dll; kee
 sources = ["tcl", "tk"]       # the [[source]] archives above, plus the files below
 # {deps} and {out} are the build machine's input and output folders; the work folder is fixed
 # because Tcl records its install path in tcl90.dll (like /build on Linux).
-steps = ['powershell -NoProfile -ExecutionPolicy Bypass -File editor_lean\release_windows.ps1 -Deps "{deps}" -Out "{out}" -Work C:\elb']
-output = "EditorLean-windows-x86_64.zip"
+steps = ['powershell -NoProfile -ExecutionPolicy Bypass -File SRC\BUILD\release_windows.ps1 -Deps "{deps}" -Out "{out}" -Work C:\elb']
+output = "LeanEdit-windows-x86_64.zip"
 reproducible = true
 
 [[platform.windows-x86_64.source]]

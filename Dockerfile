@@ -1,23 +1,23 @@
-# Minimal Linux build of EditorLean. This file contains NO download locations:
+# Minimal Linux build of LeanEdit. This file contains NO download locations:
 # the person building supplies every source (and, optionally, its SHA-256),
 # taken from the upstream projects themselves. The build stops if one is missing.
 #
-#   docker build -t editorlean-build \
+#   docker build -t leanedit-build \
 #     --build-arg BASE_IMAGE=<Debian 12 image> \
 #     --build-arg LEAN_URL=<Lean 4.35.0-rc3 linux .tar.zst>  [--build-arg LEAN_SHA256=<sha256>] \
 #     --build-arg TCL_URL=<tcl9.0.4-src.tar.gz>             [--build-arg TCL_SHA256=<sha256>] \
 #     --build-arg TK_URL=<tk9.0.4-src.tar.gz>               [--build-arg TK_SHA256=<sha256>] \
 #     .
-#   id=$(docker create editorlean-build)
-#   docker cp "$id":/src/dist/EditorLean-linux-x86_64.tar.gz .
+#   id=$(docker create leanedit-build)
+#   docker cp "$id":/src/dist/LeanEdit-linux-x86_64.tar.gz .
 #   docker rm "$id"
 #
 # Versions the sources expect: Lean 4.35.0-rc3, Tcl 9.0.4, Tk 9.0.4, Debian 12.
 #
-# Stages: `toolchain` holds Lean and Tcl/Tk but no EditorLean source; the last
-# stage builds EditorLean on top of it. VeriLib builds `--target toolchain`,
+# Stages: `toolchain` holds Lean and Tcl/Tk but no LeanEdit source; the last
+# stage builds LeanEdit on top of it. VeriLib builds `--target toolchain`,
 # publishes that image by digest, and runs build.py in it on a git checkout
-# (see veriapps.toml), so anyone can repeat the build in the same environment.
+# (see veriapps-build.toml), so anyone can repeat the build in the same environment.
 
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE:?set_--build-arg_BASE_IMAGE} AS toolchain
@@ -56,8 +56,8 @@ RUN cd tk/unix \
  && ./configure --prefix=/opt/tcltk --with-tcl=/opt/tcltk/lib --disable-zipfs --enable-xft \
  && make && make install
 
-# 4. Build EditorLean; build.py also runs the native self-tests.
-FROM toolchain AS editorlean
+# 4. Build LeanEdit; build.py also runs the native self-tests.
+FROM toolchain AS leanedit
 WORKDIR /src
-COPY editor_lean/ editor_lean/
-RUN python3 editor_lean/build.py --toolchain /opt/lean --tk-bundle /opt/tcltk
+COPY SRC/ SRC/
+RUN python3 SRC/BUILD/build.py --toolchain /opt/lean --tk-bundle /opt/tcltk

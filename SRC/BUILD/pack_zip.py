@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pack a directory into a ZIP that is byte for byte the same on every run.
 
-    python3 editor_lean/pack_zip.py dist/EditorLean.app out/EditorLean-macos-arm64.zip
+    python3 SRC/BUILD/pack_zip.py dist/LeanEdit.app out/LeanEdit-macos-arm64.zip
 
 The directory is stored under its own name (like ditto --keepParent). Entries are
 sorted by name; every entry gets the time SOURCE_DATE_EPOCH (UTC, required); modes

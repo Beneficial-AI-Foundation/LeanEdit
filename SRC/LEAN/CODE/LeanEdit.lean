@@ -13,6 +13,11 @@ import Init.Data.ByteArray.Lemmas
 @[extern "editor_atomic_write"] opaque atomicWriteNative (path : @& String) (data : @& ByteArray) (localOnly : Bool) (kind : UInt8) (userSave preferencesOn : Bool) : IO Unit
 @[extern "editor_read_file"] opaque readFileNative (path : @& String) (limit : USize) (localOnly : Bool) : IO (Option ByteArray)
 @[extern "editor_is_word"] opaque isWordChar (codepoint : UInt32) : Bool
+@[extern "editor_kill_tree"] opaque killTree (pid : UInt32) : IO Unit
+
+/- Platform differences are chosen at compile time for the native target. -/
+def onMac : Bool := System.Platform.isOSX
+def onWindows : Bool := System.Platform.isWindows
 
 -- Explicit admission limits, not a claim about all native heap allocations.
 def maxFileBytes : Nat := 16 * 1024 * 1024
@@ -88,6 +93,34 @@ def truth (s : String) : Bool := s == "1" || s == "true"
 def number (s : String) : Nat := s.toNat?.getD 0
 def charSlice (s : String) (a b : Nat) : String := String.ofList ((s.toList.drop a).take (b-a))
 def leading (s : String) : String := String.ofList (s.toList.takeWhile (fun c => c == ' ' || c == '\t'))
+/-- Preferred editor fonts on X11, first installed wins. Tk does not apply
+    fontconfig's alias preferences, so "Monospace" alone can resolve to a
+    Courier clone (e.g. Nimbus Mono PS) even when better faces exist. -/
+def x11MonoFamilies : List String :=
+  ["Adwaita Mono","DejaVu Sans Mono","Noto Sans Mono","Liberation Mono","Ubuntu Mono","Cascadia Mono"]
+/-- Preferred editor fonts on Windows; Consolas ships with every supported release. -/
+def windowsMonoFamilies : List String := ["Cascadia Mono","Consolas","Lucida Console"]
+initialize monoFamilyCache : IO.Ref (Option String) ← IO.mkRef none
+def monoFamily : IO String := do
+  if onMac then return "Menlo"
+  if let some family := (← monoFamilyCache.get) then return family
+  let installed ← words (← tk #["font","families"])
+  let family := if onWindows then (windowsMonoFamilies.find? installed.contains).getD "Courier New"
+    else (x11MonoFamilies.find? installed.contains).getD "Monospace"
+  monoFamilyCache.set (some family)
+  return family
+/-- Tk font description; the family is braced so multi-word names parse. -/
+def monoFont (size : Nat) : IO String := return "{" ++ (← monoFamily) ++ "} " ++ toString size
+/-- Read the clipboard or a selection. X11 Tk defaults to the legacy Latin-1
+    STRING target, which garbles non-ASCII text copied from Wayland/GTK/Qt
+    apps; request UTF8_STRING first and fall back for owners without it. -/
+def selectionGet (args : Array String) : IO String := do
+  if onMac || onWindows then return ← tk args
+  try tk (args ++ #["-type","UTF8_STRING"]) catch _ => tk args
+/-- Modifiers that trigger editor shortcuts. Tk's Command modifier is the
+    macOS Command key only on aqua; on X11 it is an unrelated modifier bit. -/
+def shortcutModifiers : List String := if onMac then ["Control","Command"] else ["Control"]
+def accelLabel (label : String) : String := if onMac then label else label.replace "Cmd" "Ctrl"
 
 -- Preferences contain settings only: never document text, clipboard, searches or paths.
 structure Preferences where
@@ -123,8 +156,11 @@ def decodePreferences (bytes : ByteArray) : Except String Preferences := do
   if fontSize < 6 || 48 < fontSize then throw "Font size is outside the supported range."
   return {saveFile,wrapLines,showStatus,fontSize}
 
+/-- The preferences file below the preferences base folder (see `preferencesBase`):
+    macOS `~/Library/Preferences`, Linux `~/.config`, Windows `%APPDATA%`. -/
 def preferencesFilePath (home : String) : String :=
-  ((System.FilePath.mk home) / "Library/Preferences/local.productivity.LeanEdit.preferences").toString
+  ((System.FilePath.mk home) / (if onMac then "Library/Preferences/local.productivity.LeanEdit.preferences"
+    else if onWindows then "LeanEdit.preferences" else ".config/leanedit.preferences")).toString
 
 @[export editor_preferences_path_allowed] def preferencesPathAllowed (path home : String) : Bool :=
   path == preferencesFilePath home
@@ -134,8 +170,11 @@ def preferencesFilePath (home : String) : String :=
   | .ok p => bytes == encodePreferences p
   | .error _ => false
 
+/-- The folder `preferencesFilePath` is relative to; the native writer checks the same one. -/
+def preferencesBaseVariable : String := if onWindows then "APPDATA" else "HOME"
+
 def preferencesPath : IO String := do
-  let some home ← IO.getEnv "HOME" | throw <| IO.userError "Cannot locate the preferences folder."
+  let some home ← IO.getEnv preferencesBaseVariable | throw <| IO.userError "Cannot locate the preferences folder."
   return preferencesFilePath home
 
 -- The eligibility flag is the old setting during the explicit ON→OFF transition.
@@ -145,7 +184,11 @@ def persistPreferencesWith (enabled : Bool) (p : Preferences) (writer : ByteArra
 
 def storePreferences (enabled : Bool) (p : Preferences) : IO Unit :=
   persistPreferencesWith enabled p fun bytes => do
-    writeFileFor .preferences false enabled (← preferencesPath) bytes
+    let path ← preferencesPath
+    -- ~/.config may not exist yet on a fresh Linux account.
+    if !onMac && !onWindows then
+      if let some folder := (System.FilePath.mk path).parent then IO.FS.createDirAll folder
+    writeFileFor .preferences false enabled path bytes
 
 def changePreferences (p : Preferences) : IO Unit := do
   preferences.set p
@@ -481,7 +524,7 @@ def clipboardRoute {α : Type} (localOnly : Bool) (privateAction systemAction : 
   if localOnly then privateAction else systemAction
 
 def getClipboardWithMode (localOnly : Bool) : IO String :=
-  clipboardRoute localOnly privateClipboard.get (tk #["clipboard","get"])
+  clipboardRoute localOnly privateClipboard.get (selectionGet #["clipboard","get"])
 
 def getClipboard : IO String := do getClipboardWithMode (← localMode.get)
 
@@ -581,8 +624,9 @@ def findDialog (id : String) (backwards := false) (replaceMode := false) : IO Un
   cmd #["label",p++".feedback","-textvariable",id++"_feedback","-anchor","w"]
   cmd #["grid",p++".feedback","-row","3","-columnspan","2","-sticky","ew","-padx","8","-pady","6"]
   bindAction p "<Return>" id #[if replaceMode then "replace" else "find",if backwards then "1" else "0"]
-  for key in ["<Escape>","<Command-w>","<Control-w>"] do bindAction p key id #["closefind"]
-  for modifier in ["Control","Command"] do
+  bindAction p "<Escape>" id #["closefind"]
+  for modifier in shortcutModifiers do
+    bindAction p s!"<{modifier}-w>" id #["closefind"]
     bindAction p s!"<{modifier}-g>" id #["find","0"]
     bindAction p s!"<{modifier}-Shift-G>" id #["find","1"]
   cmd #[p++".query","selection","range","0","end"]
@@ -724,9 +768,18 @@ def bookmark (id : String) (go extend : Bool) : IO Unit := do
     textCmd id #["see",target]
   else textCmd id #["mark","set",mark,"insert"]
 
+/-- Stop a shell command and everything it started. Shell commands run in their
+    own session (setsid), so on Linux the bridge kills that whole process group:
+    Child.kill signals only the shell, and a command it did not exec (Debian's
+    dash keeps `yes x` as a grandchild) would survive, keep the output pipes open
+    and block the readers. Windows has no process groups here, so the bridge
+    terminates the process tree. macOS keeps Max's Child.kill. -/
+def stopShell (child : RunningChild) : IO Unit :=
+  if onMac then child.kill else killTree child.pid
+
 def cancelOperation (id : String) : IO Unit := do
   let w ← getWindow id
-  if let some job := w.job then try job.child.kill catch _ => pure ()
+  if let some job := w.job then try stopShell job.child catch _ => pure ()
   change id fun c => {c with recording:=false,replaying:=false,repeatLeft:=0,job:=none}
   deselect id
 
@@ -749,11 +802,24 @@ def readStreamBounded (stream : IO.FS.Stream) (child : RunningChild) : IO String
     if chunk.isEmpty then break
     match appendBounded bytes chunk with
     | .error message =>
-      try child.kill catch _ => pure ()
+      try stopShell child catch _ => pure ()
       throw <| IO.userError message
     | .ok next => bytes := next
   let some text := String.fromUTF8? bytes.data | throw <| IO.userError "Shell output is not UTF-8."
   return text
+
+/-- Windows runs shell commands as `cmd.exe /d /s /c "command"`, so quotes,
+    pipes, redirections and %VARIABLES% keep cmd's meaning. Lean's Windows
+    spawn escapes each argument for C runtime parsing (\"), which cmd does not
+    understand, but writes the program name verbatim inside quotes; the switches
+    and the command therefore follow the program name. The native self-tests
+    run quoted, redirected and failing commands through this path. -/
+def shellProgram (command : String) : String :=
+  if onWindows then "cmd.exe\" /d /s /c \"" ++ command else "/bin/sh"
+def shellArgs (command : String) : Array String := if onWindows then #[] else #["-c",command]
+
+/-- Windows programs end lines with CRLF; the editor keeps LF in memory. -/
+def shellText (s : String) : String := if onWindows then s.replace "\r\n" "\n" else s
 
 def launchShellWithMode (localOnly : Bool) (command input : String)
     (cwd : Option System.FilePath := none) : IO (RunningChild × Task (Except IO.Error IO.Process.Output)) :=
@@ -762,7 +828,7 @@ def launchShellWithMode (localOnly : Bool) (command input : String)
     withBudget input.utf8ByteSize maxTextBytes (pure ())
     exportUsed.set true
     let spawnArgs : IO.Process.SpawnArgs := {
-      cmd:="/bin/sh",args:=#["-c",command], cwd:=cwd,
+      cmd:=shellProgram command,args:=shellArgs command, cwd:=cwd,
       stdin:=.piped,stdout:=.piped,stderr:=.piped,setsid:=true}
     let (stdin,child) ← (← IO.Process.spawn spawnArgs).takeStdin
     let writer ← IO.asTask (stdin.putStr input *> stdin.flush) .dedicated
@@ -773,7 +839,7 @@ def launchShellWithMode (localOnly : Bool) (command input : String)
       let stdout ← IO.ofExcept output.get
       let stderr ← IO.ofExcept errors.get
       try IO.ofExcept writer.get catch _ => pure ()
-      return {exitCode,stdout,stderr} : IO IO.Process.Output) .dedicated
+      return {exitCode,stdout:=shellText stdout,stderr:=shellText stderr} : IO IO.Process.Output) .dedicated
     return (child,task)
 
 def launchShell (command input : String) (cwd : Option System.FilePath := none) : IO (RunningChild × Task (Except IO.Error IO.Process.Output)) := do
@@ -999,7 +1065,7 @@ def shortcuts : Array (String × Array String) := #[
 
 -- Tk's %A substitution quotes a command argument, not an expression operand.
 -- Receive it in a procedure first so expr sees a variable instead of raw text.
-def resourceGuardScript : String := include_str "../../TCL/resource_guard.tcl"
+def resourceGuardScript : String := include_str "../TCL/resource_guard.tcl"
 
 def initializePolicy : IO Unit := do
   script resourceGuardScript
@@ -1034,7 +1100,7 @@ def installBindings (id pane : String) : IO Unit := do
   for (key,args) in shortcuts do
     let pattern := if ["Copy","Cut","Paste"].contains key then "<<"++key++">>" else "<"++key++">"
     bindAction tag pattern id args
-    if (key.splitOn "Control-").length > 1 then
+    if onMac && (key.splitOn "Control-").length > 1 then
       bindAction tag ("<"++key.replace "Control-" "Command-"++">") id args
   cmd #["bind",pane,"<FocusIn>",← actionScript id #["focus",pane]]
   cmd #["bind",tag,"<KeyPress>","::editorKey "++id++" %A %s"]
@@ -1078,7 +1144,7 @@ def refreshWindowMenu (id : String) : IO Unit := do
   for (caption,items) in menuItems do
     if caption == "Window" then
       for (label,args,accelerator) in items do
-        cmd #[menu,"add","command","-label",label,"-accelerator",accelerator,
+        cmd #[menu,"add","command","-label",label,"-accelerator",accelLabel accelerator,
           "-command",← actionScript id args]
   cmd #[menu,"add","separator"]
   for w in ← windows.get do
@@ -1098,7 +1164,7 @@ def newWindow (doc : Document := {}) : IO String := do
   cmd #["frame",id++".frame"]; cmd #["pack",id++".frame","-fill","both","-expand","1"]
   cmd #["grid","rowconfigure",id++".frame","0","-weight","1"]
   cmd #["grid","columnconfigure",id++".frame","0","-weight","1"]
-  cmd #["text",pane,"-undo","1","-maxundo","8","-wrap","none","-font","Menlo 13","-background","#fffff4",
+  cmd #["text",pane,"-undo","1","-maxundo","8","-wrap","none","-font",← monoFont 13,"-background","#fffff4",
     "-foreground","#171717","-insertbackground","#171717","-exportselection","0","-selectbackground","#9ac7ef",
     "-selectforeground","#171717","-inactiveselectbackground","#9ac7ef","-padx","8","-pady","6"]
   cmd #["grid",pane,"-row","0","-column","0","-sticky","nsew"]
@@ -1112,13 +1178,13 @@ def newWindow (doc : Document := {}) : IO String := do
     let m := id++".menu."++(if caption == "Window" then "documents" else caption.toLower)
     cmd #["menu",m,"-tearoff","0"]; cmd #[id++".menu","add","cascade","-label",caption,"-menu",m]
     for (label,args,accelerator) in items do
-      cmd #[m,"add","command","-label",label,"-accelerator",accelerator,"-command",← actionScript id args]
+      cmd #[m,"add","command","-label",label,"-accelerator",accelLabel accelerator,"-command",← actionScript id args]
   cmd #[id++".menu.preferences","insert","0","checkbutton","-label","Local mode",
     "-variable","::leanedit::localChoice","-command",← actionScript id #["toggle_local"]]
   cmd #[id++".menu.preferences","insert","1","checkbutton","-label","Save preference file: ON/OFF",
     "-variable","::leanedit::savePreferences","-command",← actionScript id #["toggle_save_preferences"]]
   let prefs ← preferences.get
-  cmd #[pane,"configure","-wrap",if prefs.wrapLines then "word" else "none","-font",s!"Menlo {prefs.fontSize}"]
+  cmd #[pane,"configure","-wrap",if prefs.wrapLines then "word" else "none","-font",← monoFont prefs.fontSize]
   if !prefs.showStatus then cmd #["pack","forget",id++".status"]
   windows.modify (·.push {id,pane,panes:=#[pane],font:=prefs.fontSize})
   cmd #[id++".menu.documents","configure","-postcommand",← actionScript id #["window_menu"]]
@@ -1156,7 +1222,7 @@ def splitPane (id : String) : IO Unit := do
   withBudget (w.panes.size + 1) maxPanes (pure ())
   serial.modify (·+1)
   let pane := id++s!".frame.p{← serial.get}"
-  textCmd id #["peer","create",pane,"-font",s!"Menlo {w.font}","-background","#fffff4","-foreground","#171717",
+  textCmd id #["peer","create",pane,"-font",← monoFont w.font,"-background","#fffff4","-foreground","#171717",
     "-insertbackground","#171717","-selectbackground","#9ac7ef","-selectforeground","#171717",
     "-inactiveselectbackground","#9ac7ef","-exportselection","0","-wrap",← textCall id #["cget","-wrap"],"-padx","8","-pady","6"]
   change id fun c => {c with pane,panes:=c.panes.push pane}
@@ -1248,8 +1314,17 @@ def printTextWithMode (localOnly : Bool) (id : String) : IO Unit := withExport l
   handle.flush
   let html := path.toString++".html"
   IO.FS.rename path html
-  discard <| IO.Process.output {cmd:="/usr/bin/open",args:=#[html]}
-  alert id "Print" "The print preview opened in your browser. Use Command-P there to print."
+  if onMac then discard <| IO.Process.output {cmd:="/usr/bin/open",args:=#[html]}
+  else if onWindows then
+    -- Explorer hands the file to the default browser and exits.
+    let child ← IO.Process.spawn {cmd:="explorer.exe",args:=#[html],stdin:=.null,stdout:=.null,stderr:=.null}
+    discard <| IO.asTask child.wait .dedicated
+  else
+    -- xdg-open may hand the file to a browser that inherits its pipes, so
+    -- detach completely instead of collecting output; reap it in the background.
+    let child ← IO.Process.spawn {cmd:="xdg-open",args:=#[html],stdin:=.null,stdout:=.null,stderr:=.null}
+    discard <| IO.asTask child.wait .dedicated
+  alert id "Print" s!"The print preview opened in your browser. Use {if onMac then "Command-P" else "Ctrl+P"} there to print."
 
 def printText (id : String) : IO Unit := do
   printTextWithMode (← localMode.get) id
@@ -1298,7 +1373,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   | "primary_to_cursor" =>
     let mut value ← selected id
     if value == "" then
-      value ← if ← localMode.get then privateClipboard.get else tk #["selection","get","-selection","PRIMARY"]
+      value ← if ← localMode.get then privateClipboard.get else selectionGet #["selection","get","-selection","PRIMARY"]
     if truth a then
       for (first,last) in (← ranges id).reverse do textCmd id #["delete",first,last]
     deselect id
@@ -1399,7 +1474,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   | "change_font_size" =>
     let size := max 6 (min 48 (Int.ofNat w.font + a.toInt?.getD 1)).toNat
     change id fun c => {c with font:=size}
-    for pane in w.panes do cmd #[pane,"configure","-font",s!"Menlo {size}"]
+    for pane in w.panes do cmd #[pane,"configure","-font",← monoFont size]
     changePreferences {(← preferences.get) with fontSize := size}
   | "split_pane" => splitPane id
   | "close_pane" => closePane id
@@ -1448,9 +1523,9 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   | "activate_menu" => cmd #["tk_popup",id++".menu.file",← tk #["winfo","rootx",id],← tk #["winfo","rooty",id],"0"]
   | "shortcut_help" =>
     let help := join (shortcuts.toList.map fun (key,values) => key++"    "++values[0]!)
-    let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\nControl shortcuts also have Command aliases on macOS.\n\n"++help}
+    let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\n"++(if onMac then "Control shortcuts also have Command aliases on macOS.\n\n" else "")++help}
     cmd #["wm","title",target,"Keyboard Shortcuts — LeanEdit"]
-  | "about" => alert id "About LeanEdit" "LeanEdit 1.3.0\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native ARM64 with leanc.\nTcl/Tk supplies the desktop widgets."
+  | "about" => alert id "About LeanEdit" "LeanEdit 1.3.0\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native code with leanc.\nTcl/Tk supplies the desktop widgets."
   | _ => throw <| IO.userError ("Unknown editor action: "++action)
 
 initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
@@ -1493,15 +1568,26 @@ def expectFailure (name : String) (action : IO Unit) : IO Unit := do
   let failed ← try action; pure false catch _ => pure true
   check name failed
 
+/-- Create a symbolic link for a test; false where this account may not
+    (symbolic links need Developer Mode or administrator rights on Windows). -/
+def makeTestLink (target link : String) : IO Bool := do
+  if onWindows then
+    let (_,task) ← launchShellWithMode false s!"mklink \"{link}\" \"{target}\"" ""
+    discard <| IO.ofExcept task.get
+    (System.FilePath.mk link).pathExists
+  else
+    discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",target,link]}
+    return true
+
 def selfTests : IO Unit := do
-  check "native entry point stays on the macOS main thread" (← isMainThread)
+  check "native entry point stays on the OS main thread" (← isMainThread)
   let worker ← IO.asTask (tkInit true) .dedicated
   let rejected := match worker.get with
     | .error e => (toString e).startsWith "LeanEdit must initialize"
     | .ok _ => false
-  check "GUI initialization rejects worker threads before entering AppKit" rejected
+  check "GUI initialization rejects worker threads before entering the GUI toolkit" rejected
   tkInit false
-  check "native startup disables the Finder-only Wish console path" (← startupConfigured)
+  check "native startup disables the interactive Wish console path" (← startupConfigured)
   check "native interpreter is noninteractive" ((← tk #["set","tcl_interactive"]) == "0")
   check "native interpreter has no Tcl command-line arguments" ((← tk #["set","argc"]) == "0" && (← tk #["set","argv"]) == "")
   let sample := "α😀漢字\n\"quotes\" {braces} [not a command] $variable ; back\\slash\u0000end"
@@ -1584,7 +1670,7 @@ def selfTests : IO Unit := do
   check "Tcl budget counts UTF-8 bytes, including NUL" ((← tk #["::leanedit::byteLength","α😀\u0000"]) == "7")
   check "dialog input limit rejects oversize values" (!(truth (← tk #["::leanedit::entryAllowed",String.ofList (List.replicate 65537 'x')])))
 
-  for name in ← words (← tkEval (include_str "../../TCL/resource_guard_tests.tcl")) do check name true
+  for name in ← words (← tkEval (include_str "../TCL/resource_guard_tests.tcl")) do check name true
   expectFailure "Tcl errors cross FFI safely" (cmd #["not_an_editor_command"])
   check "nested delimiter forward" (delimiter "a(b(c)d)e" 1 == some 7)
   check "nested delimiter backward" (delimiter "a(b(c)d)e" 7 == some 1)
@@ -1641,25 +1727,34 @@ def selfTests : IO Unit := do
     expectFailure "invalid destination does not damage original" (atomicWrite (path++"/missing") "bad".toUTF8)
     check "failed save preserves bytes" ((← IO.FS.readFile path) == "new file")
     let link := path++"-symlink"
-    discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",path,link]}
-    try
-      let doc ← openDocument link
-      discard <| saveDocument doc "through link" link
-      check "symlink save changes target" ((← IO.FS.readFile path) == "through link")
-      check "symlink survives save" ((← tk #["file","type",link]) == "link")
-    finally IO.FS.removeFile link
-    discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["640",path]}
-    let doc ← openDocument path
-    discard <| saveDocument doc "mode kept" path
-    check "file permissions survive save" ((← tk #["expr",← tk #["file","attributes",path,"-permissions"]]) == "416")
+    if ← makeTestLink path link then
+      try
+        let doc ← openDocument link
+        discard <| saveDocument doc "through link" link
+        check "symlink save changes target" ((← IO.FS.readFile path) == "through link")
+        check "symlink survives save" ((← tk #["file","type",link]) == "link")
+      finally IO.FS.removeFile link
+    else IO.println "SKIP: symlink save (this Windows account may not create symbolic links)"
+    if onWindows then
+      -- Windows has attributes and ACLs instead of mode bits; ReplaceFileW keeps both.
+      cmd #["file","attributes",path,"-hidden","1"]
+      let doc ← openDocument path
+      discard <| saveDocument doc "attributes kept" path
+      check "file attributes survive save" ((← tk #["file","attributes",path,"-hidden"]) == "1" && (← IO.FS.readFile path) == "attributes kept")
+      cmd #["file","attributes",path,"-hidden","0"]
+    else
+      discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["640",path]}
+      let doc ← openDocument path
+      discard <| saveDocument doc "mode kept" path
+      check "file permissions survive save" ((← tk #["expr",← tk #["file","attributes",path,"-permissions"]]) == "416")
     cmd #["set","::oversizeFile",path]
     script "set fd [open $::oversizeFile r+]; chan truncate $fd 16777217; close $fd"
     expectFailure "oversized sparse file is rejected before decoding" (discard <| openDocument path)
     check "oversize read does not alter the file" ((← tk #["file","size",path]) == "16777217")
     let link := path++"-large-link"
-    discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",path,link]}
-    try expectFailure "oversized file through symlink is rejected" (discard <| openDocument link)
-    finally IO.FS.removeFile link
+    if ← makeTestLink path link then
+      try expectFailure "oversized file through symlink is rejected" (discard <| openDocument link)
+      finally IO.FS.removeFile link
     script "set fd [open $::oversizeFile r+]; chan truncate $fd 8388609; close $fd"
     expectFailure "decoded text over 8 MiB is rejected" (discard <| openDocument path)
     for seed in ([{}, {bom:=true,newline:="\r\n"}, {newline:="\r"}] : List Document) do
@@ -1683,38 +1778,47 @@ def selfTests : IO Unit := do
     check "bounded reader accepts exact size" ((← readFileNative path 5 true) == some "small".toUTF8)
     expectFailure "embedded NUL in filename is rejected" (discard <| readOptional (path++"\u0000suffix"))
     expectFailure "directory is rejected as a document" (discard <| readOptional (temp.parent.getD ".").toString)
-    let fifo := path++"-fifo"
-    discard <| IO.Process.output {cmd:="/usr/bin/mkfifo",args:=#[fifo]}
-    try expectFailure "FIFO is rejected without waiting for a writer" (discard <| readOptional fifo)
-    finally IO.FS.removeFile fifo
+    if onWindows then
+      -- Windows has no FIFOs in the file system; a console device is its special file.
+      expectFailure "console device is rejected without waiting for input" (discard <| readOptional "CONIN$")
+    else
+      let fifo := path++"-fifo"
+      discard <| IO.Process.output {cmd:="/usr/bin/mkfifo",args:=#[fifo]}
+      try expectFailure "FIFO is rejected without waiting for a writer" (discard <| readOptional fifo)
+      finally IO.FS.removeFile fifo
 
   finally
     if ← temp.pathExists then IO.FS.removeFile temp
   localMode.set false
-  let large := String.ofList (List.replicate 200000 'x')
-  let (_,task) ← launchShell "cat; printf error >&2" large
+  -- The same shell checks, written for cmd.exe on Windows.
+  let large := if onWindows then String.join (List.replicate 2000 (String.ofList (List.replicate 99 'x') ++ "\n"))
+    else String.ofList (List.replicate 200000 'x')
+  let (_,task) ← launchShell (if onWindows then "findstr \"^\" & (<nul set /p \"=error\") 1>&2 & exit 0" else "cat; printf error >&2") large
   let out ← IO.ofExcept task.get
   check "async shell drains large input and both output streams" (out.stdout == large && out.stderr == "error" && out.exitCode == 0)
-  let (child,task) ← launchShell "sleep 20" ""
-  child.kill
+  let started ← IO.monoMsNow
+  let (child,task) ← launchShell (if onWindows then "ping -n 21 127.0.0.1 >nul" else "sleep 20") ""
+  stopShell child
   discard <| IO.ofExcept task.get
-  check "shell cancellation reaps process group" (← IO.hasFinished task)
-  let (_,task) ← launchShell "printf failure >&2; exit 7" ""
+  check "shell cancellation reaps process group" ((← IO.hasFinished task) && (!onWindows || (← IO.monoMsNow) - started < 10000))
+  let (_,task) ← launchShell (if onWindows then "(<nul set /p \"=failure\") 1>&2 & exit 7" else "printf failure >&2; exit 7") ""
   let out ← IO.ofExcept task.get
   check "shell captures failure status" (out.exitCode == 7 && out.stderr == "failure")
-  let (_,overflow) ← launchShell "yes x" ""
+  let (_,overflow) ← launchShell (if onWindows then "for /L %i in (0,0,1) do @echo x" else "yes x") ""
   expectFailure "unbounded shell output is stopped at the stream limit" (discard <| IO.ofExcept overflow.get)
   check "oversized shell task is reaped" (← IO.hasFinished overflow)
   expectFailure "Local mode cannot be re-enabled after exporting" (setLocalMode true)
   IO.println s!"{← testsPassed.get} native Lean tests passed."
 
 def guiTests : IO Unit := do
-  check "GUI starts on the macOS main thread" (← isMainThread)
+  check "GUI starts on the OS main thread" (← isMainThread)
   tkInit true
   preferences.set {saveFile:=false}
   initializePolicy
   cmd #["wm","withdraw","."]
   let id ← newWindow
+  check "GUI editor font uses the chosen monospace family"
+    ((← tk #["font","actual",← tk #[(← getWindow id).pane,"cget","-font"],"-family"]) == (← monoFamily))
   -- Modal dialogs become failures in the automated GUI suite.
   script "rename tk_messageBox original_messageBox; proc tk_messageBox {args} {error $args}"
   script "set ::editorTestErrors {}; proc bgerror {message} {lappend ::editorTestErrors $message}"
@@ -1802,8 +1906,10 @@ def guiTests : IO Unit := do
   check "GUI Lean callback and macro replay" ((← contents id) == "XXabc")
   install id {text:="input"}
   dispatch id "select_all" #[]
-  startShell id "tr a-z A-Z" true false
-  for _ in [0:200] do
+  startShell id (if onWindows then "powershell -NoProfile -Command \"[Console]::Out.Write([Console]::In.ReadToEnd().ToUpper())\""
+    else "tr a-z A-Z") true false
+  -- PowerShell can take a few seconds to start on a cold Windows machine.
+  for _ in [0:(if onWindows then 2000 else 200)] do
     if (← getWindow id).job.isNone then break
     IO.sleep 10; cmd #["update"]
   check "GUI asynchronous shell filter" ((← contents id) == "INPUT" && (← getWindow id).job.isNone)
@@ -1822,6 +1928,9 @@ def guiTests : IO Unit := do
   splitPane id
   let split := (← getWindow id).pane
   activateWindow other
+  -- Map the new pane before clicking it: Tk on Windows drops pointer events
+  -- generated for a window that is not mapped yet.
+  cmd #["update"]
   cmd #["event","generate",split,"<ButtonPress-1>","-x","15","-y","15"]
   cmd #["event","generate",split,"<ButtonRelease-1>","-x","15","-y","15"]
   cmd #["update"]
@@ -1873,7 +1982,7 @@ def main (args : List String) : IO UInt32 := do
   if args.contains "--help" then
     IO.println "LeanEdit 1.3.0 — native Lean text editor\nUsage: LeanEdit [UTF-8 files…]\n       LeanEdit --self-test\n       LeanEdit --gui-self-test\n       LeanEdit --size-benchmark"
     return 0
-  if args.contains "--version" then IO.println "LeanEdit 1.3.0 (Lean 4.35.0-rc3 → C → ARM64; Tcl/Tk 9.0.4)"; return 0
+  if args.contains "--version" then IO.println s!"LeanEdit 1.3.0 (Lean 4.35.0-rc3 → C → {System.Platform.target}; Tcl/Tk 9.0.4)"; return 0
   if args.contains "--size-benchmark" then sizeBenchmark; return 0
   if args.contains "--self-test" then selfTests; return 0
   if args.contains "--gui-self-test" then guiTests; return 0
@@ -1883,8 +1992,9 @@ def main (args : List String) : IO UInt32 := do
   cmd #["wm","withdraw","."]
   let id ← newWindow
   if let some warning := preferenceWarning then alert id "Preferences" warning
-  script "proc ::tk::mac::Quit {} {editor __app quit_all}"
-  script "proc ::tk::mac::OpenDocument {args} {foreach path $args {editor __app open $path}}"
+  if onMac then
+    script "proc ::tk::mac::Quit {} {editor __app quit_all}"
+    script "proc ::tk::mac::OpenDocument {args} {foreach path $args {editor __app open $path}}"
   for path in args do
     if !path.startsWith "-psn_" then
       try discard <| openFile id path catch e => alert id "Cannot open file" (toString e)

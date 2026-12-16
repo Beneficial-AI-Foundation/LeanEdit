@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Reproducible Windows x86_64 release build of EditorLean from pinned inputs only.
+  Reproducible Windows x86_64 release build of LeanEdit from pinned inputs only.
 
 .DESCRIPTION
   Runs offline. Every input is a file in -Deps whose SHA-256 is pinned below
@@ -17,11 +17,10 @@
     2. unpack MSYS2 and install the pinned packages from local files (pacman -U);
        unpack Lean and Python;
     3. build Tcl/Tk 9.0.4 from source (build_tcltk_windows.sh, MSYS2 CLANG64);
-    4. check the proofs and compare the regenerated proof record with the
-       committed editor_lean/verification.json (byte for byte after undoing
-       Windows' CRLF text-mode line endings);
-    5. build.py: Lean -> C -> EditorLean.exe, bundle Tcl/Tk, run --self-test,
-       and pack dist/EditorLean-windows-x86_64.zip deterministically
+    4. check the specifications and proofs and compare the regenerated record
+       with the committed verification.json, byte for byte;
+    5. build.py: Lean -> C -> LeanEdit.exe, bundle Tcl/Tk, run --self-test,
+       and pack dist/LeanEdit-windows-x86_64.zip deterministically
        (sorted names, every timestamp = SOURCE_DATE_EPOCH);
     6. copy the zip to -Out and print its SHA-256.
 
@@ -31,7 +30,7 @@
   prefix in tcl90.dll); use the same -Work to reproduce a build byte for byte.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File editor_lean\release_windows.ps1 -Deps C:\deps -Out C:\out
+  powershell -ExecutionPolicy Bypass -File SRC\BUILD\release_windows.ps1 -Deps C:\deps -Out C:\out
 #>
 param(
     [Parameter(Mandatory = $true)] [string] $Deps,
@@ -95,7 +94,7 @@ function Copy-Tree([string] $From, [string] $To) {
 
 $Deps = (Resolve-Path $Deps).Path
 # Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param().
-if (-not $Source) { $Source = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path) }
+if (-not $Source) { $Source = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)) }
 $Source = (Resolve-Path $Source).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -153,8 +152,9 @@ Invoke-Checked 'lean --version' { & (Join-Path $Lean 'bin\lean.exe') --version }
 
 Step 'Copying the source tree'
 $Src = Join-Path $Work 'src'
-Copy-Tree (Join-Path $Source 'editor_lean') (Join-Path $Src 'editor_lean')
-foreach ($file in 'LICENSE', 'README.md') {
+Copy-Tree (Join-Path $Source 'SRC') (Join-Path $Src 'SRC')
+# specs.csv: check_proofs.py checks it against the primary specifications when present.
+foreach ($file in 'verification.json', 'specs.csv', 'LICENSE', 'README.md') {
     if (Test-Path (Join-Path $Source $file)) { Copy-Item (Join-Path $Source $file) $Src }
 }
 
@@ -163,35 +163,33 @@ $u = @{}
 foreach ($k in 'tcl9.0.4-src.tar.gz', 'tk9.0.4-src.tar.gz') { $u[$k] = (& $Bash --noprofile --norc -c "cygpath -u '$($Files[$k])'").Trim() }
 $WorkUnix = (& $Bash --noprofile --norc -c "cygpath -u '$Work'").Trim()
 $SrcUnix = (& $Bash --noprofile --norc -c "cygpath -u '$Src'").Trim()
-Invoke-Msys "JOBS=$Jobs bash '$SrcUnix/editor_lean/build_tcltk_windows.sh' '$($u['tcl9.0.4-src.tar.gz'])' '$($u['tk9.0.4-src.tar.gz'])' '$WorkUnix'"
+Invoke-Msys "JOBS=$Jobs bash '$SrcUnix/SRC/BUILD/build_tcltk_windows.sh' '$($u['tcl9.0.4-src.tar.gz'])' '$($u['tk9.0.4-src.tar.gz'])' '$WorkUnix'"
 
-Step 'Checking the proofs against the committed record'
-$Record = Join-Path $Src 'editor_lean\verification.json'
+Step 'Checking the specifications and proofs against the committed record'
+$Record = Join-Path $Src 'verification.json'
 $Recorded = [IO.File]::ReadAllBytes($Record)
-$env:EDITORLEAN_LEAN = Join-Path $Lean 'bin\lean.exe'
+$env:LEANEDIT_LEAN = Join-Path $Lean 'bin\lean.exe'
 Push-Location $Src
-try { Invoke-Checked 'check_proofs.py' { & $Py -I -X utf8 editor_lean\check_proofs.py } } finally { Pop-Location }
-# check_proofs.py reads UTF-8 sources (hence -X utf8: Python's UTF-8 mode, not the
-# ANSI code page) and writes text with CRLF on Windows; the record itself is LF.
-$Fresh = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($Record)).Replace("`r`n", "`n")
-if ($Fresh -cne [Text.Encoding]::UTF8.GetString($Recorded)) {
-    throw 'The regenerated proof record differs from editor_lean/verification.json'
+try { Invoke-Checked 'check_proofs.py' { & $Py -I -X utf8 SRC\BUILD\check_proofs.py } } finally { Pop-Location }
+# check_proofs.py reads and writes UTF-8 with LF line endings on every platform.
+$Fresh = [IO.File]::ReadAllBytes($Record)
+if ([Convert]::ToBase64String($Fresh) -cne [Convert]::ToBase64String($Recorded)) {
+    throw 'The regenerated specification/proof record differs from verification.json'
 }
-[IO.File]::WriteAllBytes($Record, $Recorded)
-Write-Host '  proof record matches editor_lean/verification.json'
+Write-Host '  specification/proof record matches verification.json'
 
-Step 'Building EditorLean (build.py)'
+Step 'Building LeanEdit (build.py)'
 Push-Location $Src
 try {
     Invoke-Checked 'build.py' {
-        & $Py -I -X utf8 editor_lean\build.py --toolchain $Lean --tk-bundle (Join-Path $Work 'tcltk') --mingw-sysroot (Join-Path $Msys 'clang64')
+        & $Py -I -X utf8 SRC\BUILD\build.py --toolchain $Lean --tk-bundle (Join-Path $Work 'tcltk') --mingw-sysroot (Join-Path $Msys 'clang64')
     }
 } finally { Pop-Location }
 
-$Zip = Join-Path $Src 'dist\EditorLean-windows-x86_64.zip'
+$Zip = Join-Path $Src 'dist\LeanEdit-windows-x86_64.zip'
 Copy-Item $Zip $Out -Force
-$Result = Join-Path $Out 'EditorLean-windows-x86_64.zip'
+$Result = Join-Path $Out 'LeanEdit-windows-x86_64.zip'
 $Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Result).Hash.ToLower()
-"$Hash  EditorLean-windows-x86_64.zip" | Set-Content -Encoding ascii (Join-Path $Out 'EditorLean-windows-x86_64.zip.sha256')
+"$Hash  LeanEdit-windows-x86_64.zip" | Set-Content -Encoding ascii (Join-Path $Out 'LeanEdit-windows-x86_64.zip.sha256')
 Step "Built $Result"
 Write-Host "SHA-256 $Hash"
