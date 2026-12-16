@@ -153,7 +153,8 @@ Step 'Copying the source tree'
 $Src = Join-Path $Work 'src'
 Copy-Tree (Join-Path $Source 'SRC') (Join-Path $Src 'SRC')
 # specs.csv: check_proofs.py checks it against the primary specifications when present.
-foreach ($file in 'verification.json', 'specs.csv', 'LICENSE', 'README.md') {
+# lean-toolchain: check_proofs.py requires it to match SRC\LEAN\lean-toolchain.
+foreach ($file in 'verification.json', 'specs.csv', 'lean-toolchain', 'LICENSE', 'README.md') {
     if (Test-Path (Join-Path $Source $file)) { Copy-Item (Join-Path $Source $file) $Src }
 }
 
