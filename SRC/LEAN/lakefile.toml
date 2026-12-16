@@ -10,7 +10,8 @@ globs = ["CODE.+"]
 [[lean_lib]]
 name = "LeanEditSpec"
 roots = ["SPEC.All"]
-globs = ["SPEC.+"]
+# Not "SPEC.+": SPEC/Challenge.lean and SPEC/Challenge/ are the VeriApps Challenge, not part of this library.
+globs = ["SPEC.All", "SPEC.SPECS_FOR_HUMANS.+", "SPEC.SECONDARY_SPECS.+"]
 
 [[lean_lib]]
 name = "LeanEditProof"
