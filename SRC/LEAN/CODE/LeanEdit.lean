@@ -398,13 +398,17 @@ def message (id title body : String) (kind := "ok") : IO String := do
   raiseWindow id
   tk #["tk_messageBox","-parent",id,"-title",title,"-message",body,"-type",kind]
 def alert (id title body : String) : IO Unit := do discard <| message id title body
+-- The file format the status bar shows (LIN-5): encoding, BOM and the line ending kept on save.
+def formatLabel (doc : Document) : String :=
+  "UTF-8" ++ (if doc.bom then " with BOM" else "") ++ "    |    " ++
+    (if doc.newline == "\r\n" then "CRLF" else if doc.newline == "\r" then "CR" else "LF")
 def updateStatus (id : String) : IO Unit := do
   let w ← getWindow id
   let name := if w.doc.path == "" then "Untitled" else w.doc.path
   cmd #["wm","title",id,(if ← dirty id then "* " else "") ++ name ++ " — LeanEdit"]
   let index := (← textCall id #["index","insert"]).splitOn "."
   let mode := if w.recording then "Recording" else if w.overtype then "Overtype" else "Insert"
-  cmd #[id++".status","configure","-text",s!"Line {index[0]!}, Column {number index[1]!+1}    |    {mode}    |    UTF-8    |    {if ← localMode.get then "Local mode" else "Exports allowed"}    |    {name}"]
+  cmd #[id++".status","configure","-text",s!"Line {index[0]!}, Column {number index[1]!+1}    |    {mode}    |    {formatLabel w.doc}    |    {if ← localMode.get then "Local mode" else "Exports allowed"}    |    {name}"]
 
 def ranges (id : String) : IO (Array (String × String)) := do
   let mut values ← words (← textCall id #["tag","ranges","rectsel"])
@@ -1933,6 +1937,9 @@ def selfTests : IO Unit := do
   expectFailure "unbounded shell output is stopped at the stream limit" (discard <| IO.ofExcept overflow.get)
   check "oversized shell task is reaped" (← IO.hasFinished overflow)
   expectFailure "Local mode cannot be re-enabled after exporting" (setLocalMode true)
+  check "status bar names the line ending and BOM"
+    (formatLabel {newline:="\r\n",bom:=true} == "UTF-8 with BOM    |    CRLF" && formatLabel {} == "UTF-8    |    LF"
+      && formatLabel {newline:="\r"} == "UTF-8    |    CR")
   check "save conflict names its case"
     (conflictKind "/d/a.txt" "/d/b.txt" none (some ByteArray.empty) == "exists"
       && conflictKind "/d/a.txt" "/d/a.txt" (some ByteArray.empty) none == "deleted"
