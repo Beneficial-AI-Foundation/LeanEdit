@@ -16,6 +16,10 @@ import Init.Data.ByteArray.Lemmas
 @[extern "editor_kill_tree"] opaque killTree (pid : UInt32) : IO Unit
 
 /- macOS, Windows or Linux, chosen at compile time for the native target. -/
+-- The VeriApps release this source is for; About and --version show it (LIN-6).
+-- Change it with each release tag (v1.3.0-poc.N).
+def appRelease : String := "1.3.0-poc.7"
+
 def onMac : Bool := System.Platform.isOSX
 def onWindows : Bool := System.Platform.isWindows
 
@@ -1653,7 +1657,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
       label ++ "".pushn ' ' (24 - min 23 label.length) ++ shortcutDescription values)
     let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\n"++(if onMac then "On macOS, Ctrl shortcuts also work with Command (Cmd).\n\n" else "")++help}
     cmd #["wm","title",target,"Keyboard Shortcuts — LeanEdit"]
-  | "about" => alert id "About LeanEdit" "LeanEdit 1.3.0\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native code with leanc.\nTcl/Tk supplies the desktop widgets."
+  | "about" => alert id "About LeanEdit" s!"LeanEdit {appRelease}\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native code with leanc.\nTcl/Tk supplies the desktop widgets.\n\nLicense: MIT. Lean, Tcl/Tk and their libraries come with their own licenses, included with the app.\n\nStore page, proofs and certificate:\nhttps://veriapps.org/apps/leanedit\nSource:\nhttps://github.com/Beneficial-AI-Foundation/LeanEdit"
   | _ => throw <| IO.userError ("Unknown editor action: "++action)
 
 initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
@@ -2125,9 +2129,9 @@ def sizeBenchmark : IO Unit := do
 
 def main (args : List String) : IO UInt32 := do
   if args.contains "--help" then
-    IO.println "LeanEdit 1.3.0 — native Lean text editor\nUsage: LeanEdit [UTF-8 files…]\n       LeanEdit --self-test\n       LeanEdit --gui-self-test\n       LeanEdit --size-benchmark"
+    IO.println s!"LeanEdit {appRelease} — native Lean text editor\nUsage: LeanEdit [UTF-8 files…]\n       LeanEdit --self-test\n       LeanEdit --gui-self-test\n       LeanEdit --size-benchmark"
     return 0
-  if args.contains "--version" then IO.println s!"LeanEdit 1.3.0 (Lean 4.35.0-rc3 → C → {System.Platform.target}; Tcl/Tk 9.0.4)"; return 0
+  if args.contains "--version" then IO.println s!"LeanEdit {appRelease} (Lean 4.35.0-rc3 → C → {System.Platform.target}; Tcl/Tk 9.0.4)"; return 0
   if args.contains "--size-benchmark" then sizeBenchmark; return 0
   if args.contains "--self-test" then selfTests; return 0
   if args.contains "--gui-self-test" then guiTests; return 0
