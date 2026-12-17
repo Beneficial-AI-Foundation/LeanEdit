@@ -1,4 +1,4 @@
-import Challenge.Definitions.PRIMARY_SPECS.«Privacy & Security».FilePrivacy
+import Challenge.Definitions.PRIMARY_SPECS.Privacy_and_Security.FilePrivacy
 
 namespace LeanEditProofs
 
