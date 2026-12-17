@@ -376,6 +376,8 @@ structure Window where
   repeatLeft : Nat := 0
   busy : Bool := false
   job : Option ShellJob := none
+  /-- Name shown for a window that is not a file yet, e.g. "Keyboard Shortcuts". -/
+  title : String := ""
   deriving Inhabited
 
 initialize windows : IO.Ref (Array Window) ← IO.mkRef #[]
@@ -395,16 +397,68 @@ def actionScript (id : String) (args : Array String) : IO String := tk (#["list"
 def bindAction (widget key id : String) (args : Array String) (stop := true) : IO Unit := do
   cmd #["bind",widget,key,(← actionScript id args) ++ if stop then "; break" else ""]
 def feedback (id msg : String) : IO Unit := cmd #["set",id++"_feedback",msg]
-def message (id title body : String) (kind := "ok") : IO String :=
-  tk #["tk_messageBox","-parent",id,"-title",title,"-message",body,"-type",kind]
+/-- Windows' native message box opens in the middle of the screen, away from its
+    window; Tk's own message box (the one X11 uses) opens over its parent.
+    `::tk::MessageBox` is Tk's private procedure behind `tk_messageBox`; this use
+    was checked against the pinned Tk 9.0.4. -/
+def message (id title body : String) (kind := "ok") (default := "") : IO String :=
+  tk (#[if onWindows then "::tk::MessageBox" else "tk_messageBox","-parent",id,"-title",title,"-message",body,"-type",kind] ++
+    (if default == "" then #[] else #["-default",default]))
 def alert (id title body : String) : IO Unit := do discard <| message id title body
+/-- A question with its own button labels, placed over its window; returns the
+    index of the chosen button, or `cancel` if the dialog is closed. -/
+def choiceDialogScript : String :=
+  "namespace eval ::leanedit {}\n" ++
+  "proc ::leanedit::choose {parent title text buttons default cancel} {\n" ++
+  "  set w $parent.choice\n" ++
+  "  destroy $w\n" ++
+  "  toplevel $w -class Dialog -bg [ttk::style lookup . -background]\n" ++
+  "  wm withdraw $w\n" ++
+  "  wm title $w $title\n" ++
+  "  wm resizable $w 0 0\n" ++
+  "  if {[tk windowingsystem] eq \"x11\"} {wm attributes $w -type dialog}\n" ++
+  "  if {[winfo viewable [winfo toplevel $parent]]} {wm transient $w [winfo toplevel $parent]}\n" ++
+  "  wm protocol $w WM_DELETE_WINDOW [list set ::leanedit::choice $cancel]\n" ++
+  "  ttk::frame $w.bot\n" ++
+  "  pack $w.bot -side bottom -fill x\n" ++
+  "  ttk::label $w.msg -text $text -justify left -anchor nw -wraplength 400\n" ++
+  "  pack $w.msg -side top -fill both -expand 1 -padx 16 -pady 12\n" ++
+  "  bind $w.msg <Destroy> [list set ::leanedit::choice $cancel]\n" ++
+  "  set i 0\n" ++
+  "  foreach label $buttons {\n" ++
+  "    ttk::button $w.bot.b$i -text $label -underline 0 -command [list set ::leanedit::choice $i]\n" ++
+  "    bind $w.bot.b$i <<AltUnderlined>> [list $w.bot.b$i invoke]\n" ++
+  "    if {$i == $default} {$w.bot.b$i configure -default active}\n" ++
+  "    pack $w.bot.b$i -side left -expand 1 -padx 6 -pady {0 12}\n" ++
+  "    incr i\n" ++
+  "  }\n" ++
+  "  bind $w <Return> {if {[winfo class [focus]] eq \"TButton\"} {[focus] invoke}}\n" ++
+  "  bind $w <Escape> [list set ::leanedit::choice $cancel]\n" ++
+  "  bind $w <Alt-Key> [list ::tk::AltKeyInDialog $w %A]\n" ++
+  "  set ::leanedit::choice {}\n" ++
+  "  ::tk::PlaceWindow $w widget $parent\n" ++
+  "  ::tk::SetFocusGrab $w $w.bot.b$default\n" ++
+  "  vwait ::leanedit::choice\n" ++
+  "  set choice $::leanedit::choice\n" ++
+  "  ::tk::RestoreFocusGrab $w $w.bot.b$default\n" ++
+  "  return $choice\n" ++
+  "}"
+def chooseButton (id title body : String) (buttons : Array String) (default cancel : Nat) : IO Nat := do
+  let list ← tk (#["list"] ++ buttons)
+  return (← tk #["::leanedit::choose",id,title,body,list,toString default,toString cancel]).toNat?.getD cancel
+/-- The status bar names the line breaks the document is saved with. -/
+def lineEndingName (newline : String) : String :=
+  if newline == "\r\n" then "CRLF" else if newline == "\r" then "CR" else "LF"
+/-- Window title and Window-menu name: the file, else the window's own label. -/
+def displayName (w : Window) (untitled := "Untitled") : String :=
+  if w.doc.path != "" then w.doc.path else if w.title != "" then w.title else untitled
 def updateStatus (id : String) : IO Unit := do
   let w ← getWindow id
-  let name := if w.doc.path == "" then "Untitled" else w.doc.path
+  let name := displayName w
   cmd #["wm","title",id,(if ← dirty id then "* " else "") ++ name ++ " — LeanEdit"]
   let index := (← textCall id #["index","insert"]).splitOn "."
   let mode := if w.recording then "Recording" else if w.overtype then "Overtype" else "Insert"
-  cmd #[id++".status","configure","-text",s!"Line {index[0]!}, Column {number index[1]!+1}    |    {mode}    |    UTF-8    |    {if ← localMode.get then "Local mode" else "Exports allowed"}    |    {name}"]
+  cmd #[id++".status","configure","-text",s!"Line {index[0]!}, Column {number index[1]!+1}    |    {mode}    |    UTF-8    |    {lineEndingName w.doc.newline}    |    {if ← localMode.get then "Local mode" else "Exports allowed"}    |    {name}"]
 
 def ranges (id : String) : IO (Array (String × String)) := do
   let mut values ← words (← textCall id #["tag","ranges","rectsel"])
@@ -464,30 +518,55 @@ def ask (id title prompt initial : String) : IO (Option String) := do
   let accept := s!"set {id}_answer [{dialog}.entry get]; set {id}_accepted 1; destroy {dialog}"
   cmd #["button",dialog++".ok","-text","OK","-command",accept]; cmd #["pack",dialog++".ok","-pady","8"]
   cmd #["bind",dialog,"<Return>",accept]; cmd #["bind",dialog,"<Escape>","destroy "++dialog]
+  cmd #["::tk::PlaceWindow",dialog,"widget",id]
   cmd #["grab","set",dialog]; cmd #["focus",dialog++".entry"]; cmd #["tkwait","window",dialog]
   if truth (← tk #["set",id++"_accepted"]) then return some (← tk #["set",id++"_answer"])
   return none
 
+/-- Why Save stopped before writing, for the file `name`. -/
+def conflictText (name : String) (ownFile deleted : Bool) : String :=
+  (if !ownFile then s!"{name} already exists."
+   else if deleted then s!"{name} was deleted or moved since you opened it."
+   else s!"{name} was changed by another program since you opened it.") ++
+  "\n\nOverwrite saves your text there anyway. Save As… saves it to another file."
+
 def save (id : String) (saveAs := false) : IO Bool := do
   let w ← getWindow id
   let mut path := w.doc.path
-  if saveAs || path == "" then
-    path ← tk #["tk_getSaveFile","-parent",id,"-initialfile",if path == "" then "untitled.txt" else (System.FilePath.mk path).fileName.getD "untitled.txt","-confirmoverwrite","0"]
-  if path == "" then return false
-  let text ← contents id
-  let doc ← try saveDocument w.doc text path
-    catch e =>
-      if (toString e).contains 'C' && (toString e).startsWith "CONFLICT:" then
-        if (← message id "File already exists or changed" "The destination exists or changed on disk. Overwrite it?" "yesno") == "yes" then saveDocument w.doc text path true
-        else return false
-      else throw e
-  change id fun current => {current with doc,seen:=doc.original,unavailable:=false}
-  updateStatus id
-  return true
+  let mut pick := saveAs || path == ""
+  -- Each "Save As…" answer to the conflict question asks for another file.
+  for _ in [0:16] do
+    if pick then
+      path ← tk #["tk_getSaveFile","-parent",id,"-initialfile",if path == "" then "untitled.txt" else (System.FilePath.mk path).fileName.getD "untitled.txt","-confirmoverwrite","0"]
+    if path == "" then return false
+    let text ← contents id
+    let attempt ← try some <$> saveDocument w.doc text path
+      catch e =>
+        if (toString e).startsWith "CONFLICT:" then pure none else throw e
+    let mut saved := attempt
+    if attempt.isNone then
+      let ownFile := path == w.doc.path && w.doc.original.isSome
+      let deleted ← if ownFile then (try pure (← readOptional path).isNone catch _ => pure false) else pure false
+      let name := (System.FilePath.mk path).fileName.getD path
+      match ← chooseButton id "File already exists or changed" (conflictText name ownFile deleted) #["Overwrite","Save As…","Cancel"] 2 2 with
+      | 0 => saved := some (← saveDocument w.doc text path true)
+      | 1 => pick := true
+      | _ => return false
+    if let some doc := saved then
+      change id fun current => {current with doc,seen:=doc.original,unavailable:=false}
+      updateStatus id
+      return true
+  return false
 
 def confirmDiscard (id : String) : IO Bool := do
   if !(← dirty id) then return true
-  match ← message id "Unsaved changes" "Save your changes first?" "yesnocancel" with
+  -- Quit can come from another window; raise this one so its question is not
+  -- hidden behind that window.
+  cmd #["wm","deiconify",id]; cmd #["raise",id]
+  let w ← getWindow id
+  let name := if w.doc.path == "" then displayName w "this untitled document"
+    else (System.FilePath.mk w.doc.path).fileName.getD w.doc.path
+  match ← message id "Unsaved changes" s!"Save changes to {name}?" "yesnocancel" with
   | "yes" => save id
   | "no" => return true
   | _ => return false
@@ -859,9 +938,18 @@ def startShell (id command : String) (filter inline : Bool) : IO Unit := do
   feedback id "Shell command running…"
   cmd #["after","100",← actionScript id #["pollshell"]]
 
+/-- True while the user is typing: a key was pressed in a LeanEdit window less
+    than `ms` milliseconds ago. -/
+def typedWithin (ms : Nat) : IO Bool := do
+  let elapsed := (← tkEval "expr {[clock milliseconds] - $::leanedit::typedAt}").toInt?.getD 0
+  return elapsed >= 0 && elapsed < ms
+
 def checkExternal (id : String) : IO Unit := do
   let w ← getWindow id
   if w.doc.path == "" || w.busy || (← tk #["grab","current",id]) != "" then return
+  -- A question that opens while the user types takes the next keys, and Space or
+  -- Return would answer it. Look again once the keyboard has been idle for 2 s.
+  if ← typedWithin 2000 then return
   change id fun c => {c with busy:=true}
   try
     let current ← readOptional w.doc.path
@@ -875,7 +963,7 @@ def checkExternal (id : String) : IO Unit := do
     change id fun c => {c with seen:=current}
     if current == w.doc.original then return
     let warning := if ← dirty id then " Reloading will discard your unsaved changes." else ""
-    if (← message id "File changed" ("This file changed outside the editor. Reload from file?"++warning) "yesno") == "yes" then reload id false
+    if (← message id "File changed" ("This file changed outside the editor. Reload from file?"++warning) "yesno" "no") == "yes" then reload id false
   catch e =>
     if !w.unavailable then
       change id fun c => {c with unavailable:=true}
@@ -1070,10 +1158,12 @@ def resourceGuardScript : String := include_str "../TCL/resource_guard.tcl"
 
 def initializePolicy : IO Unit := do
   script resourceGuardScript
+  script choiceDialogScript
   cmd #["set","::leanedit::local",if ← localMode.get then "1" else "0"]
   cmd #["set","::leanedit::localChoice",if ← localMode.get then "1" else "0"]
   cmd #["set","::leanedit::textLimit",toString maxTextBytes]
   cmd #["set","::leanedit::savePreferences",preferenceBit (← preferences.get).saveFile]
+  cmd #["set","::leanedit::typedAt","0"]
 
 def setLocalMode (enabled : Bool) : IO Unit := do
   try
@@ -1149,10 +1239,31 @@ def refreshWindowMenu (id : String) : IO Unit := do
           "-command",← actionScript id args]
   cmd #[menu,"add","separator"]
   for w in ← windows.get do
-    let name := if w.doc.path == "" then "Untitled "++(w.id.drop 2).toString else w.doc.path
+    let name := displayName w ("Untitled "++(w.id.drop 2).toString)
     let label := (if ← dirty w.id then "* " else "") ++ name
     cmd #[menu,"add","command","-label",label,
       "-command",← actionScript w.id #["activate"]]
+
+/-- Shell commands and Print are refused in Local mode, so their menu entries are
+    greyed out instead of asking for a command first. -/
+def exportMenuItems : List (String × String) :=
+  [("file","Print…"),("shell","Execute Command…"),("shell","Filter Selection…"),("shell","Execute Current Line")]
+def refreshExportMenus : IO Unit := do
+  let state := if ← localMode.get then "disabled" else "normal"
+  for w in ← windows.get do
+    for (menu,label) in exportMenuItems do
+      cmd #[w.id++".menu."++menu,"entryconfigure",label,"-state",state]
+/-- The refusal for a shell command typed with a key while Local mode is on. -/
+def shellLocalError : IO.Error :=
+  IO.userError "Local mode is on, so shell commands are turned off. Turn off Preferences > Local mode to run them."
+
+/-- The height of a new window. Tk's geometry leaves out the title bar, and on
+    Windows the taskbar covers the bottom of the screen, so 700 pixels on an
+    800-pixel screen hide the status bar there; keep the window within the screen. -/
+def newWindowHeight : IO Nat := do
+  if !onWindows then return 700
+  let screen := number (← tk #["winfo","screenheight","."])
+  return max 300 (min 700 (screen - 200))
 
 def newWindow (doc : Document := {}) : IO String := do
   withBudget ((← windows.get).size + 1) maxWindows (pure ())
@@ -1160,7 +1271,7 @@ def newWindow (doc : Document := {}) : IO String := do
   serial.modify (·+1)
   let id := s!".e{← serial.get}"
   let pane := id++".frame.t0"
-  cmd #["toplevel",id]; cmd #["wm","geometry",id,"950x700"]; cmd #["wm","minsize",id,"500","300"]
+  cmd #["toplevel",id]; cmd #["wm","geometry",id,s!"950x{← newWindowHeight}"]; cmd #["wm","minsize",id,"500","300"]
   cmd #["wm","protocol",id,"WM_DELETE_WINDOW",← actionScript id #["close"]]
   cmd #["frame",id++".frame"]; cmd #["pack",id++".frame","-fill","both","-expand","1"]
   cmd #["grid","rowconfigure",id++".frame","0","-weight","1"]
@@ -1173,7 +1284,8 @@ def newWindow (doc : Document := {}) : IO String := do
   cmd #["grid",id++".frame.v","-row","0","-column","1","-sticky","ns"]
   cmd #["grid",id++".frame.h","-row","1","-column","0","-sticky","ew"]
   cmd #["label",id++".status","-anchor","w","-relief","sunken","-padx","6"]
-  cmd #["pack",id++".status","-fill","x"]
+  -- Packed before the expanding text frame, so a small window shrinks the text, not the status bar.
+  cmd #["pack",id++".status","-side","bottom","-fill","x","-before",id++".frame"]
   cmd #["menu",id++".menu","-tearoff","0"]; cmd #[id,"configure","-menu",id++".menu"]
   for (caption,items) in menuItems do
     let m := id++".menu."++(if caption == "Window" then "documents" else caption.toLower)
@@ -1188,8 +1300,10 @@ def newWindow (doc : Document := {}) : IO String := do
   cmd #[pane,"configure","-wrap",if prefs.wrapLines then "word" else "none","-font",← monoFont prefs.fontSize]
   if !prefs.showStatus then cmd #["pack","forget",id++".status"]
   windows.modify (·.push {id,pane,panes:=#[pane],font:=prefs.fontSize})
+  refreshExportMenus
   cmd #[id++".menu.documents","configure","-postcommand",← actionScript id #["window_menu"]]
   bindAction ("LeanEditActivate"++id) "<ButtonPress>" id #["activate"] false
+  cmd #["bind","LeanEditActivate"++id,"<KeyPress>","set ::leanedit::typedAt [clock milliseconds]"]
   for widget in #[id,id++".frame",id++".frame.v",id++".frame.h",id++".status"] do
     let tags ← words (← tk #["bindtags",widget])
     cmd #["bindtags",widget,← tk (#["list","LeanEditActivate"++id] ++ tags)]
@@ -1247,6 +1361,7 @@ def closeWindow (id : String) : IO Unit := do
   windows.modify (·.filter (·.id != id))
   cmd #["destroy",id]
   cmd #["bind","LeanEditActivate"++id,"<ButtonPress>",""]
+  cmd #["bind","LeanEditActivate"++id,"<KeyPress>",""]
   if (← windows.get).isEmpty then cmd #["destroy","."]
 
 def pollShell (id : String) : IO Unit := do
@@ -1336,6 +1451,86 @@ def printTextWithMode (localOnly : Bool) (id : String) : IO Unit := withExport l
 def printText (id : String) : IO Unit := do
   printTextWithMode (← localMode.get) id
 
+/-- Keys as the menus write them: "Control-Shift-S" is "Shift+Ctrl+S". -/
+def keyLabel (key : String) : String :=
+  let names : List (String × String) := [("Control","Ctrl"),("Prior","Page Up"),("Next","Page Down"),
+    ("KP_Enter","Keypad Enter"),("KP_Add","Keypad +"),("KP_Subtract","Keypad -"),("BackSpace","Backspace"),
+    ("Return","Enter"),("parenleft","("),("parenright",")"),("asciicircum","^"),("apostrophe","'"),
+    ("period","."),("comma",","),("slash","/"),("backslash","\\"),("plus","+"),("equal","="),("minus","-"),
+    ("bracketleft","["),("bracketright","]"),("underscore","_"),("at","@"),("space","Space")]
+  let modifiers := ["Shift","Control","Alt"]
+  let parts := key.splitOn "-"
+  if ["Undo","Redo","Copy","Cut","Paste","Cancel"].contains key then key ++ " key" else
+  "+".intercalate ((modifiers.filter parts.contains ++ parts.filter (!modifiers.contains ·)).map fun part =>
+    (names.lookup part).getD (if part.length == 1 then part.toUpper else part))
+
+/-- A command without trailing default ("0") arguments, as menus often write it. -/
+def withoutDefaults (args : Array String) : Array String :=
+  (args.toList.reverse.dropWhile (fun s => s == "0" || s == "")).reverse.toArray
+
+/-- What a key binding does: the menu's label where a menu has the same command,
+    otherwise a plain description, never the internal command name. -/
+def shortcutName (args : Array String) : String := Id.run do
+  for (_,items) in menuItems do
+    for (label,menuArgs,_) in items do
+      if withoutDefaults menuArgs == withoutDefaults args then return label
+  let a := args[1]?.getD ""
+  let b := args[2]?.getD ""
+  let backward := if truth a then " (backward)" else ""
+  match args[0]?.getD "" with
+  | "find_dialog" => return (if truth b then "Replace…" else "Find / Replace…") ++ backward
+  | "find_selection" => return "Find Selection" ++ backward
+  | "incremental_search" => return "Incremental Search" ++ backward
+  | "replace_again" => return (if truth b then (if truth a then "Replace and Find Previous" else "Replace and Find Next") else "Replace Again" ++ backward)
+  | "go_to_selected" => return "Go to Selected Line"
+  | "mark_dialog" => return (if truth b then "Select to Mark…" else "Go to Mark…")
+  | "match_bracket" => return "Select to Matching Bracket"
+  | "shift_indent" => return (if a.startsWith "-" then "Shift Left by One Space" else "Shift Right by One Space")
+  | "toggle_overtype" => return "Insert / Overtype"
+  | "switch_document" => return "Last Used Document"
+  | "deselect" => return "Deselect"
+  | "set_anchor" => return "Set Selection Anchor"
+  | "extend_anchor" => return (if truth a then "Select Rectangle to Anchor" else "Select to Anchor")
+  | "insert_control" => return "Insert Control Character…"
+  | "activate_menu" => return "Open the File Menu"
+  | "newline" => return (if truth a then "New Line, Keeping Indentation" else "New Line")
+  | "primary_to_cursor" =>
+    return (if truth a then "Move" else "Copy") ++ " Primary Selection to Cursor" ++ (if truth b then " as Column" else "")
+  | "delete_span" =>
+    return match a with
+      | "back" => "Delete Backward" | "forward" => "Delete Forward" | "start" => "Delete to Line Start"
+      | "end" => "Delete to Line End" | "word" => "Delete Word Before Cursor" | _ => "Delete"
+  | "insert_text" =>
+    let code := (a.toList.headD ' ').toNat
+    return if a == "\t" then "Insert Tab" else if a == "\n" then "Insert Line Feed"
+      else if a == "\r" then "Insert Carriage Return" else if a == "\u000c" then "Insert Form Feed"
+      else if a.length == 1 && code < 32 then s!"Insert Control Character {code}" else "Insert " ++ a
+  | "move_key" =>
+    let control := truth b
+    let target := match a, control with
+      | "Left", false => "Left" | "Left", true => "One Word Left"
+      | "Right", false => "Right" | "Right", true => "One Word Right"
+      | "Up", false => "Up" | "Up", true => "One Paragraph Up"
+      | "Down", false => "Down" | "Down", true => "One Paragraph Down"
+      | "Home", false => "to Line Start" | "Home", true => "to Document Start"
+      | "End", false => "to Line End" | "End", true => "to Document End"
+      | "Prior", false => "One Page Up" | "Prior", true => "One Page Left"
+      | "Next", false => "One Page Down" | "Next", true => "One Page Right"
+      | key, _ => key
+    let verb := if !truth (args[3]?.getD "") then "Move" else if truth (args[4]?.getD "") then "Select Rectangle" else "Select"
+    return verb ++ " " ++ target
+  | action => return action.replace "_" " "
+
+def shortcutHelp : String :=
+  join (shortcuts.toList.map fun (key,values) => keyLabel key ++ "    " ++ shortcutName values)
+
+/-- Help > About. The VeriApps release name and the VeriLib certificate are set
+    after this commit, so they are reached through the store page. -/
+def aboutText : String :=
+  "LeanEdit 1.3.0\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native code with leanc.\nTcl/Tk supplies the desktop widgets.\n\n" ++
+  "MIT License\nSource: https://github.com/Beneficial-AI-Foundation/LeanEdit\n" ++
+  "Store page, downloads and VeriLib certificate: https://veriapps.org/apps/leanedit"
+
 def dispatch (id action : String) (args : Array String) : IO Unit := do
   let a := args[0]?.getD ""
   let b := args[1]?.getD ""
@@ -1348,6 +1543,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
     if !enabled && (← message id "Turn off Local mode?" "Shell commands, system clipboard and Print can export document data. Local mode cannot control other apps or cloud-sync services. Allow exports for this session?" "yesno") != "yes" then
       cmd #["set","::leanedit::localChoice","1"]
     else setLocalMode enabled
+    refreshExportMenus
   | "toggle_save_preferences" =>
     let enabled := truth (← tk #["set","::leanedit::savePreferences"])
     try setSavePreferences enabled
@@ -1472,7 +1668,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
     changePreferences {(← preferences.get) with wrapLines := wrap == "word"}
   | "toggle_status" =>
     let visible :=  !(truth (← tk #["winfo","ismapped",id++".status"]))
-    if visible then cmd #["pack",id++".status","-fill","x"]
+    if visible then cmd #["pack",id++".status","-side","bottom","-fill","x","-before",id++".frame"]
     else cmd #["pack","forget",id++".status"]
     changePreferences {(← preferences.get) with showStatus := visible}
   | "toggle_overtype" =>
@@ -1496,9 +1692,12 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
       else pure next
     activateWindow target.id
   | "shell_command" =>
+    if ← localMode.get then throw shellLocalError
     if let some value ← ask id (if truth a then "Filter Selection" else "Execute Command") "Shell command" "" then
       if trim value != "" then startShell id value (truth a) false
-  | "shell_line" => startShell id (← textCall id #["get","insert linestart","insert lineend"]) false true
+  | "shell_line" =>
+    if ← localMode.get then throw shellLocalError
+    startShell id (← textCall id #["get","insert linestart","insert lineend"]) false true
   | "pollshell" => pollShell id
   | "cancel_operation" => cancelOperation id
   | "toggle_record" =>
@@ -1529,10 +1728,10 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
       if ← widgetExists id then cmd #["after","1500",← actionScript id #["watch"]]
   | "activate_menu" => cmd #["tk_popup",id++".menu.file",← tk #["winfo","rootx",id],← tk #["winfo","rooty",id],"0"]
   | "shortcut_help" =>
-    let help := join (shortcuts.toList.map fun (key,values) => key++"    "++values[0]!)
-    let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\n"++(if onMac then "Control shortcuts also have Command aliases on macOS.\n\n" else "")++help}
-    cmd #["wm","title",target,"Keyboard Shortcuts — LeanEdit"]
-  | "about" => alert id "About LeanEdit" "LeanEdit 1.3.0\nNEdit-style editor written in Lean 4.\nCompiled to C with lean -c, then to native code with leanc.\nTcl/Tk supplies the desktop widgets."
+    let target ← newWindow {text:="LeanEdit Keyboard Shortcuts\n\n"++(if onMac then "Control shortcuts also have Command aliases on macOS.\n\n" else "")++shortcutHelp}
+    change target fun c => {c with title:="Keyboard Shortcuts"}
+    updateStatus target
+  | "about" => alert id "About LeanEdit" aboutText
   | _ => throw <| IO.userError ("Unknown editor action: "++action)
 
 initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
@@ -1694,6 +1893,23 @@ def selfTests : IO Unit := do
   check "print shows NUL as a visible symbol" (has "first␀" && !page.any (· == '\u0000'))
   check "print escapes HTML" (has "&lt;b&gt;&amp;&quot;</pre>")
   check "print wraps lines without spaces" (has "overflow-wrap:anywhere")
+  let mentions := fun (text part : String) => (text.splitOn part).length > 1
+  check "shortcut list uses the menus' names"
+    (shortcutName #["undo","1"] == "Redo" && shortcutName #["save","1"] == "Save As…" &&
+     shortcutName #["clipboard","cut"] == "Cut" && shortcutName #["print_text"] == "Print…" &&
+     shortcutName #["find_dialog","0"] == "Find / Replace…")
+  check "shortcut list shows no internal command names" (shortcuts.all fun (_,values) => !(shortcutName values).contains '_')
+  check "shortcut keys are written as in the menus"
+    (keyLabel "Control-Shift-S" == "Shift+Ctrl+S" && keyLabel "Control-z" == "Ctrl+Z" && keyLabel "Prior" == "Page Up" &&
+     keyLabel "Control-Alt-Shift-Left" == "Shift+Ctrl+Alt+Left")
+  check "status bar names the line breaks" (lineEndingName "\r\n" == "CRLF" && lineEndingName "\n" == "LF" && lineEndingName "\r" == "CR")
+  check "conflict question names the file and the reason"
+    (mentions (conflictText "hello.txt" true false) "hello.txt was changed by another program" &&
+     mentions (conflictText "hello.txt" true true) "hello.txt was deleted" &&
+     mentions (conflictText "new.txt" false false) "new.txt already exists")
+  check "About names the license, the source and the store page"
+    (mentions aboutText "MIT License" && mentions aboutText "github.com/Beneficial-AI-Foundation/LeanEdit" &&
+     mentions aboutText "veriapps.org/apps/leanedit")
   check "zero indentation preserves tabs and blank lines" (indentText "\tx\n  y\n\n" 0 == "\tx\n  y\n\n")
   check "indent and unindent restores mixed Unicode lines" (indentText (indentText "\tα\n  猫\n\n" 4) (-4) == "\tα\n  猫\n\n")
   check "word navigation clamps out-of-range offsets"
@@ -1844,8 +2060,74 @@ def guiTests : IO Unit := do
   let id ← newWindow
   check "GUI editor font uses the chosen monospace family"
     ((← tk #["font","actual",← tk #[(← getWindow id).pane,"cget","-font"],"-family"]) == (← monoFamily))
+  let ownSize ← tk #["wm","geometry",id]
+  let statusVisible : String → IO Bool := fun size => do
+    cmd #["wm","geometry",id,size]; cmd #["update"]
+    let height := number (← tk #["winfo","height",id++".status"])
+    let full := number (← tk #["winfo","reqheight",id++".status"])
+    let bottom := number (← tk #["winfo","y",id++".status"]) + height
+    return truth (← tk #["winfo","ismapped",id++".status"]) && height >= full && bottom <= number (← tk #["winfo","height",id])
+  check "GUI status bar stays visible in a small window" ((← statusVisible "640x420") && (← statusVisible "500x300"))
+  dispatch id "toggle_status" #[]; dispatch id "toggle_status" #[]
+  check "GUI Show / Hide Status keeps the status bar visible in a small window"
+    ((← statusVisible "500x300") && (← tk #["pack","slaves",id]) == s!"{id}.status {id}.frame")
+  cmd #["wm","geometry",id,ownSize]; cmd #["update"]
   -- Modal dialogs become failures in the automated GUI suite.
   script "rename tk_messageBox original_messageBox; proc tk_messageBox {args} {error $args}"
+  script "proc ::tk::MessageBox {args} {error $args}; proc ::leanedit::choose {args} {error $args}"
+  let shows := fun (text part : String) => (text.splitOn part).length > 1
+  check "GUI Shell and Print are greyed out in Local mode"
+    ((← tk #[id++".menu.shell","entrycget","Execute Command…","-state"]) == "disabled" &&
+     (← tk #[id++".menu.file","entrycget","Print…","-state"]) == "disabled" &&
+     (← tk #[id++".menu.shell","entrycget","Cancel","-state"]) == "normal")
+  let other ← newWindow
+  script "proc tk_messageBox {args} {return yes}; proc ::tk::MessageBox {args} {return yes}"
+  cmd #["set","::leanedit::localChoice","0"]; dispatch id "toggle_local" #[]
+  check "GUI turning Local mode off enables Shell and Print in every window"
+    ((← tk #[other++".menu.shell","entrycget","Execute Command…","-state"]) == "normal" &&
+     (← tk #[other++".menu.file","entrycget","Print…","-state"]) == "normal")
+  cmd #["set","::leanedit::localChoice","1"]; dispatch id "toggle_local" #[]
+  check "GUI turning Local mode on greys them again"
+    ((← tk #[other++".menu.shell","entrycget","Execute Command…","-state"]) == "disabled")
+  script "proc tk_messageBox {args} {error $args}; proc ::tk::MessageBox {args} {error $args}"
+  closeWindow other
+  expectFailure "GUI Execute Command refuses before asking in Local mode" (dispatch id "shell_command" #["0"])
+  check "GUI no command prompt opened in Local mode" !(← widgetExists (id++".prompt"))
+  install id {text:="a\nb",newline:="\r\n"}
+  updateStatus id
+  check "GUI status bar shows CRLF" (shows (← tk #[id++".status","cget","-text"]) "CRLF")
+  install id {}
+  updateStatus id
+  check "GUI status bar shows LF" (shows (← tk #[id++".status","cget","-text"]) "    LF    ")
+  dispatch id "shortcut_help" #[]
+  let help := (← windows.get).back!.id
+  check "GUI Keyboard Shortcuts keeps its title" ((← tk #["wm","title",help]) == "Keyboard Shortcuts — LeanEdit")
+  check "GUI Keyboard Shortcuts uses menu names" (shows (← contents help) "Shift+Ctrl+Z    Redo")
+  closeWindow help
+  let (handle,watched) ← IO.FS.createTempFile
+  handle.putStr "on disk\n"; handle.flush
+  install id (← openDocument watched.toString)
+  insertText id "typed "
+  IO.FS.withFile watched .append fun h => h.putStr "external\n"
+  script "set ::asked {}; proc tk_messageBox {args} {set ::asked $args; return no}; proc ::tk::MessageBox {args} {set ::asked $args; return no}"
+  cmd #["set","::leanedit::typedAt",← tkEval "clock milliseconds"]
+  checkExternal id
+  check "GUI disk-change question waits while the user types" ((← tk #["set","::asked"]) == "")
+  cmd #["set","::leanedit::typedAt","0"]
+  checkExternal id
+  check "GUI disk-change question has No as its default" (shows (← tk #["set","::asked"]) "-default no")
+  script "proc tk_messageBox {args} {error $args}; proc ::tk::MessageBox {args} {error $args}"
+  script "proc ::leanedit::choose {args} {set ::chosen $args; return 2}"
+  check "GUI conflict question can be cancelled" !(← save id)
+  check "GUI conflict question names the file and the reason"
+    (shows (← tk #["set","::chosen"]) ((watched.fileName.getD "") ++ " was changed by another program"))
+  check "GUI cancelled conflict leaves the file alone" ((← IO.FS.readFile watched) == "on disk\nexternal\n")
+  script "proc tk_messageBox {args} {set ::asked $args; return cancel}; proc ::tk::MessageBox {args} {set ::asked $args; return cancel}"
+  check "GUI Quit question can be cancelled" !(← confirmDiscard id)
+  check "GUI Quit question names the file" (shows (← tk #["set","::asked"]) ("Save changes to " ++ (watched.fileName.getD "") ++ "?"))
+  script "proc tk_messageBox {args} {error $args}; proc ::tk::MessageBox {args} {error $args}; proc ::leanedit::choose {args} {error $args}"
+  install id {}
+  IO.FS.removeFile watched
   script "set ::editorTestErrors {}; proc bgerror {message} {lappend ::editorTestErrors $message}"
   install id {text:="private text"}
   dispatch id "select_all" #[]

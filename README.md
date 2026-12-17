@@ -135,7 +135,7 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 1.3.0 passes **156 native assertions**, **9 process-guard tests** and
+Version 1.3.0 passes **162 native assertions**, **9 process-guard tests** and
 **92 specification/proof checks**: 18 primary guarantees and 74 supporting
 contracts, including all 78 previously established propositions.
 The checker first compiles CODE alone, then SPEC with no proof artifacts, then
