@@ -48,7 +48,7 @@ LeanEdit 1.3.0 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 30 November 2026
 \vspace{8pt}\hrule\vspace{8pt}
 \note{\textbf{Current status.} LeanEdit 1.3.0 adds Local mode (on at startup),
 lossless-save checks, private clipboard routing, settings-only preferences and file-write gates.
-There are \textbf{156 native test assertions}, \textbf{9 build-guard tests}, and
+There are \textbf{162 native test assertions}, \textbf{9 build-guard tests}, and
 \textbf{92 checked Lean theorems}. These are selected component proofs, not a
 whole-app crash-freedom or machine-wide confidentiality theorem. Desktop GUI
 validation remains unavailable in this restricted session.}
@@ -91,7 +91,8 @@ process also counts; the builder now checks for it before replacing the bundle.
 \end{enumerate}
 
 Each document has its own window. The status line shows the cursor's line and
-column, insert/overtype/recording mode, UTF-8 encoding and file path. Split panes
+column, insert/overtype/recording mode, UTF-8 encoding, line breaks (LF, CRLF or
+CR) and file path. Split panes
 are two views of the \emph{same} document; edits and undo history are shared.
 
 \textbf{Window activation and switching (1.1.0).} Clicking the editor body now
@@ -134,7 +135,7 @@ from the workspace root:
 \begin{verbatim}
 python3 rebuild.py
 \end{verbatim}
-This compiles Lean to C and a native application, runs 156 native tests and
+This compiles Lean to C and a native application, runs 162 native tests and
 nine build-guard tests, checks 92 universal theorems and their axioms, and
 compiles both this manual and the conversation record. The normal output is
 \path{dist/LeanEdit.app} with an adjacent ZIP and launchers. Build prerequisites
@@ -179,8 +180,8 @@ or a running shell command.\\
 Window & Split Pane; Close Pane; Next Document; Previous Document; a live list
 of all open documents. Choosing a document restores and activates its window.
 Closing a pane keeps the document. Closing a document can prompt to save.\\
-Help & Keyboard Shortcuts lists the installed bindings. About reports the app
-and toolchain versions.\\
+Help & Keyboard Shortcuts lists the installed bindings with the menus' names. About
+reports the app and toolchain versions, the license, and the source and store links.\\
 \bottomrule
 \end{longtable}
 
@@ -255,8 +256,10 @@ the previous file is preserved. A successful Save records the decoded format
 metadata, so reopening restores the complete saved document record.
 
 The editor polls named files for external changes and offers to reload them.
+The question waits until typing pauses for two seconds, and \key{No} is its
+default button, so keys typed at that moment do not answer it.
 Saving checks the destination bytes against the expected saved bytes, asks before
-overwriting a conflict, stages the new data beside the destination, then renames
+overwriting a conflict (naming the file and offering Overwrite, Save As and Cancel), stages the new data beside the destination, then renames
 it over the destination. This is not a lock against another writer: a file can
 change after the comparison and before the rename. Symlink targets and ordinary
 permission bits are covered by integration tests, not by the current proofs.
@@ -349,7 +352,9 @@ Local-mode clipboard/selection routes, settings-only preference gates, lossy-sav
 directories and FIFOs, bounded shell output, and the Tcl mutation/undo policy.
 Four assertions check the print preview page: long lines wrap, a leading blank line stays,
 NUL is visible and HTML is escaped.
-The current command reports \textbf{156 passed}; baseline IDs remain unchanged.
+Six assertions check the Keyboard Shortcuts names and keys, the status-bar
+line-break name, the conflict question and the About text.
+The current command reports \textbf{162 passed}; baseline IDs remain unchanged.
 Eight Tcl policy checks use a fake widget boundary in the headless suite; actual
 widgets, the private clipboard, and window/pane limits are exercised by the GUI suite.
 
@@ -820,10 +825,10 @@ root is a convenience symlink, and \path{LeanEdit.pdf} is the rendered result. R
 revision; subsequent work on this document should deliver a newly compiled PDF
 alongside the updated source.
 
-\textbf{Evidence for this edition.} The current native suite reported 156 passes;
+\textbf{Evidence for this edition.} The current native suite reported 162 passes;
 the 61 baseline assertions are catalogued above. The checker accepted 92 named
 universal theorems. The application source digest is:
-{\small\begin{quote}\path{2430323c1516d930b38204382888f40ad291cc203dadbe13872d175dd025b81a}\end{quote}}
+{\small\begin{quote}\path{3adab31d6cd69bb6830eb2159b99eda9a6d9cb92b7e7058046c89fa6d920dac1}\end{quote}}
 The full audit, proof digest and exact toolchain version are in
 \code{verification.json}. These records bind this proof run to its
 source; a later source change requires another check.

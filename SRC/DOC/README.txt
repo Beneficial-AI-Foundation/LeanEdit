@@ -13,7 +13,7 @@ Network isolation, whole-app crash freedom and allocations within available RAM
 remain unproved. Local mode and preference persistence are separate controls.
 
 Open dist/LeanEdit-1.3.0/LeanEdit.app. The manual has full scope and assumptions.
-156 native assertions, 9 build-guard tests and 92 specification/proof checks pass.
+162 native assertions, 9 build-guard tests and 92 specification/proof checks pass.
 Successful Save now rejects lossy encoding before writing. If the saved bytes
 remain unchanged and OS reads succeed faithfully, reopening restores the complete
 saved Document and exactly the text supplied to Save (not cursor/undo state).
@@ -29,6 +29,11 @@ These are component proofs; C/Tcl/macOS behavior, paging, crash reports, other
 programs and cloud sync are not verified. Desktop GUI validation is outstanding.
 The print preview wraps long lines without spaces, keeps a leading blank line and
 shows NUL as ␀ (HTML cannot carry U+0000); four native assertions check this page.
+When the file changes on disk, the Reload question waits until you stop typing,
+and No is its default button. Save asks before overwriting a changed file,
+naming it and offering Overwrite, Save As… and Cancel. The status bar shows
+the line breaks (LF, CRLF or CR). Shell and Print are greyed out in Local mode.
+Keyboard Shortcuts uses the menus' names; About adds the license and links.
 
 LINUX AND WINDOWS
 The same 1.3.0 sources build for x86_64 Linux (X11/XWayland) and x86_64 Windows.
