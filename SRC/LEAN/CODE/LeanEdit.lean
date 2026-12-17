@@ -161,10 +161,11 @@ def decodePreferences (bytes : ByteArray) : Except String Preferences := do
   if fontSize < 6 || 48 < fontSize then throw "Font size is outside the supported range."
   return {saveFile,wrapLines,showStatus,fontSize}
 
-/-- The preferences file below the home folder: macOS `~/Library/Preferences`, Linux `~/.config`. -/
+/-- The preferences file below the preferences base folder (see `preferencesBaseVariable`):
+    macOS `~/Library/Preferences`, Linux `~/.config`, Windows `%APPDATA%`. -/
 def preferencesFilePath (home : String) : String :=
   ((System.FilePath.mk home) / (if onMac then "Library/Preferences/local.productivity.LeanEdit.preferences"
-    else ".config/leanedit.preferences")).toString
+    else if onWindows then "LeanEdit.preferences" else ".config/leanedit.preferences")).toString
 
 @[export editor_preferences_path_allowed] def preferencesPathAllowed (path home : String) : Bool :=
   path == preferencesFilePath home
@@ -174,8 +175,11 @@ def preferencesFilePath (home : String) : String :=
   | .ok p => bytes == encodePreferences p
   | .error _ => false
 
+/-- The folder `preferencesFilePath` is relative to; the native writer checks the same one. -/
+def preferencesBaseVariable : String := if onWindows then "APPDATA" else "HOME"
+
 def preferencesPath : IO String := do
-  let some home ← IO.getEnv "HOME" | throw <| IO.userError "Cannot locate the preferences folder."
+  let some home ← IO.getEnv preferencesBaseVariable | throw <| IO.userError "Cannot locate the preferences folder."
   return preferencesFilePath home
 
 -- The eligibility flag is the old setting during the explicit ON→OFF transition.
@@ -187,7 +191,7 @@ def storePreferences (enabled : Bool) (p : Preferences) : IO Unit :=
   persistPreferencesWith enabled p fun bytes => do
     let path ← preferencesPath
     -- ~/.config may not exist yet on a fresh Linux account.
-    if !onMac then
+    if !onMac && !onWindows then
       if let some folder := (System.FilePath.mk path).parent then IO.FS.createDirAll folder
     writeFileFor .preferences false enabled path bytes
 

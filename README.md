@@ -158,8 +158,7 @@ swap, crash reports, native dialogs, cloud sync or other programs.
 
 Preferences live at
 `~/Library/Preferences/local.productivity.LeanEdit.preferences`
-(Linux: `~/.config/leanedit.preferences`; Windows: `%USERPROFILE%\.config\leanedit.preferences`,
-or below `HOME` when that variable is set).
+(Linux: `~/.config/leanedit.preferences`; Windows: `%APPDATA%\LeanEdit.preferences`).
 Turning persistence OFF writes OFF once while the previous setting is ON, then
 suppresses subsequent preference writes, including after restart. Enabling it
 explicitly permits writing again. A failed transition shows an error; the current

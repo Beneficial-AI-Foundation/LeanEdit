@@ -54,7 +54,7 @@ WINDOWS
 The same sources build for x86_64 Windows 10 (1903) or later. Open LeanEdit.exe.
 Shortcuts use Control. Shell commands run with cmd.exe and Print opens the preview in
 the default browser. Preferences are stored in
-%USERPROFILE%\.config\leanedit.preferences. In Local mode, UNC paths and network drives
+%APPDATA%\LeanEdit.preferences. In Local mode, UNC paths and network drives
 are remote volumes. Run the self-tests with: LeanEdit.exe --self-test | more
 
 HISTORICAL RELEASE NOTES (behaviors below may be superseded by later releases)

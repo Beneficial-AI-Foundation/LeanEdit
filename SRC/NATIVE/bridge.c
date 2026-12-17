@@ -217,11 +217,6 @@ __attribute__((constructor)) static void editor_configure_main_thread(void) {
 #ifdef _WIN32
     main_thread_id = GetCurrentThreadId();
     attach_parent_console();
-    /* LeanEdit.lean keeps its preferences below HOME. Windows calls the user's
-       folder USERPROFILE and normally leaves HOME unset. */
-    char *home = env_utf8("HOME"), *profile = home ? NULL : env_utf8("USERPROFILE");
-    if (profile) set_env("HOME", profile);
-    free(home); free(profile);
 #endif
     set_env("LEAN_MAIN_USE_THREAD", "0");
 }
@@ -391,16 +386,21 @@ static lean_object *file_policy_error(void) {
     return failure("File rejected: use a regular file of at most 16 MiB on a local volume in Local mode.");
 }
 /* The authorization checks every application-owned write repeats natively: the
-   proved Lean write gate, and for preferences the fixed file below HOME (on Windows
-   the profile folder, see editor_configure_main_thread) with a canonical settings
-   payload. NULL when the write may proceed. */
+   proved Lean write gate, and for preferences the fixed file below the preferences
+   folder (HOME on macOS and Linux, APPDATA on Windows; the same variable as
+   LeanEdit.lean's preferencesBaseVariable) with a canonical settings payload.
+   NULL when the write may proceed. */
 static lean_object *write_policy_error(b_lean_obj_arg path, b_lean_obj_arg bytes,
                                        uint8_t kind, uint8_t user_save, uint8_t preferences_on) {
     if (!editor_write_allowed(kind,user_save,preferences_on))
         return failure("File write was not authorized by Save or enabled preferences.");
     if (!valid_path(path)) return failure("A filename cannot contain NUL.");
     if (kind==1) {
+#ifdef _WIN32
+        char *home=env_utf8("APPDATA");
+#else
         char *home=env_utf8("HOME");
+#endif
         if (!home) return failure("Cannot locate the preferences folder.");
         lean_inc(path);
         uint8_t fixed=editor_preferences_path_allowed((lean_object *)path,lean_mk_string(home));
