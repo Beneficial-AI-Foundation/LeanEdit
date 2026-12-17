@@ -1,5 +1,5 @@
 name = "leanedit"
-version = "0.7.0"
+version = "1.4.0"
 defaultTargets = ["LeanEditCode", "LeanEditSpec", "LeanEditProof"]
 
 [[lean_lib]]
