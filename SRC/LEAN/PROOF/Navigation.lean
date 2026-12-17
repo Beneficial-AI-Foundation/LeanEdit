@@ -64,8 +64,12 @@ theorem word_navigation_bounded : LeanEditSpec.word_navigation_bounded := by
   · exact Nat.le_trans (word_backward_bounds text offset) (Nat.min_le_right _ _)
   · exact (word_forward_bounds text offset).2
 
+theorem word_navigation_clamps : LeanEditSpec.word_navigation_clamps := by
+  intro text offset forward
+  simp [wordBoundary, wordBoundaryBy, String.length_toList, Nat.min_assoc]
+
 theorem word_navigation_safety : LeanEditSpec.word_navigation_safety := by
   unfold LeanEditSpec.word_navigation_safety
-  exact ⟨word_navigation_bounded, word_forward_bounds, word_backward_bounds⟩
+  exact ⟨word_navigation_bounded, word_forward_bounds, word_backward_bounds, word_navigation_clamps⟩
 
 end LeanEditProofs

@@ -1,4 +1,4 @@
-LeanEdit 0.7 for Linux (x86_64)
+LeanEdit 1.4.0 for Linux (x86_64)
 =================================
 
 LeanEdit is a text editor. Its application logic is written in Lean 4 and

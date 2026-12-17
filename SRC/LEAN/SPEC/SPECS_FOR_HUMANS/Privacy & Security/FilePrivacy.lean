@@ -13,11 +13,10 @@ contracts; native IO and an exhaustive whole-program effect trace remain unprove
 namespace LeanEditSpec
 
 /--PRIMARY SPEC
-The permission check allows document saves only when marked as explicitly requested, and
-settings saves only when permission is on. It rejects every other purpose before running
-the write, and refuses unrequested document writes before file access. These checks rely
-on the rest of the app correctly marking which requests have permission. They do not
-cover every other action the app might perform.
+The file-write policy permits document writes with explicit Save authorization and
+settings writes with persistence authorization. Its gate rejects other write purposes.
+The file writer rejects an unauthorized document write before file access. The caller
+supplies the purpose and authorization flags.
 -/
 def authorized_file_writes_only : Prop :=
   write_permission_classification ∧
@@ -25,10 +24,10 @@ def authorized_file_writes_only : Prop :=
   unrequested_document_write_rejected
 
 /--PRIMARY SPEC
-Saving app settings is on by default. A settings-save attempt with permission off does
-nothing: it neither looks up a destination nor writes a file. The file writer also
-rejects unauthorized settings writes. This concerns attempts with permission off, not
-the separate action of switching the setting off.
+Saving settings is on by default. A settings-save call with permission off skips path
+lookup and writing. The file writer also rejects an unauthorized settings write.
+Switching the setting off is a separate action that attempts to record OFF using the
+previous ON authorization.
 -/
 def preferences_persistence_control : Prop :=
   preferences_default_on ∧
@@ -36,16 +35,15 @@ def preferences_persistence_control : Prop :=
   disabled_preferences_write_rejected
 
 /--PRIMARY SPEC
-Enabled settings saving supplies only four choices for saving: whether to save settings,
-whether long lines wrap on screen, whether to show status information, and text size.
-Document text, copied text, searches and file locations are excluded. The settings
-checks accept only the designated settings-file location under the supplied user folder
-and valid settings in the app's exact storage format. This proof assumes the separate
-software that accesses files works correctly.
+Enabled settings saving resolves the platform's preference path and supplies a record
+containing only four settings: whether to save settings, line wrapping, status display,
+and font size. The path check uses the designated file under the supplied base directory.
+The payload check accepts only settings in the app's exact storage format.
 -/
 def preferences_content_and_location : Prop :=
   preferences_payload_only ∧
   preferences_path_fixed ∧
-  preferences_payload_valid
+  preferences_payload_valid ∧
+  store_preferences_on
 
 end LeanEditSpec

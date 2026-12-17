@@ -150,4 +150,37 @@ def saved_file_unchanged_reload : Prop :=
     readOptional saved.path resolved = .ok (some bytes) read →
     openDocument saved.path before = .ok saved read
 
+/--SECONDARY SPEC
+Save preparation succeeds exactly for the encoding that decodes back to the requested text.
+-/
+def prepare_save_ok_iff : Prop :=
+∀ (doc : Document) (text path : String) (bytes : ByteArray) (saved : Document),
+    prepareSave doc text path = .ok (bytes, saved) ↔
+      bytes = encodeDocument doc text ∧
+      decodeDocumentData path (some bytes) = .ok saved ∧ saved.text = text
+
+/--SECONDARY SPEC
+Save preparation for a decoded document without edits returns its exact bytes and document.
+-/
+def unedited_prepare_exact : Prop :=
+∀ (path : String) (raw : ByteArray) (doc : Document),
+    decodeDocumentData path (some raw) = .ok doc →
+    prepareSave doc doc.text path = .ok (raw, doc)
+
+/--SECONDARY SPEC
+The standard-library UTF-8 conversion returns no string for invalid UTF-8 bytes.
+-/
+def library_invalid_utf8_rejected : Prop :=
+  ∀ (bytes : ByteArray) (_h : ¬ bytes.IsValidUTF8),
+    String.fromUTF8? bytes = none
+
+/--SECONDARY SPEC
+The document decoder accepts exactly valid UTF-8 after removing one optional leading BOM.
+-/
+def document_utf8_validity : Prop :=
+∀ (path : String) (raw : ByteArray),
+    (∃ doc, decodeDocumentData path (some raw) = .ok doc) ↔
+      (if raw.size ≥ 3 && raw[0]! == 239 && raw[1]! == 187 && raw[2]! == 191
+        then raw.extract 3 raw.size else raw).IsValidUTF8
+
 end LeanEditSpec

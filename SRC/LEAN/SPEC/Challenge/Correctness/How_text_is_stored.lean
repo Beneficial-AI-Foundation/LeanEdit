@@ -2,7 +2,7 @@ import Challenge.Definitions.PRIMARY_SPECS.Correctness.Encoding
 
 namespace LeanEditProofs
 
-/-- After an edit, text is prepared for saving in UTF-8 (a standard text-file format), using the document's selected type of line break. If the optional format label is on, exactly the standard three-byte label comes first; if off, no label is added. A byte is a unit of file size. -/
+/-- When the text differs from the original, the encoder replaces LF with the document's line-break setting, then encodes as UTF-8. The format-marker flag controls whether the encoder prepends the three-byte UTF-8 marker. The text itself can also begin with those bytes. Save preparation separately checks that decoding restores the requested text. -/
 theorem edited_file_format : LeanEditSpec.edited_file_format := sorry
 
 end LeanEditProofs

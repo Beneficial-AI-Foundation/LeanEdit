@@ -85,8 +85,12 @@ theorem indent_roundtrip : LeanEditSpec.indent_roundtrip := by
   apply String.toList_inj.mp
   simp [lines, String.toList_split_char, String.toList_intercalate, Function.comp_def, List.intercalate_splitOn]
 
+theorem indent_text_positive : LeanEditSpec.indent_text_positive := by
+  intro text n hn
+  simp [indentText, indentLine, hn, Nat.ne_of_gt hn]
+
 theorem indentation_preserves_text : LeanEditSpec.indentation_preserves_text := by
   unfold LeanEditSpec.indentation_preserves_text
-  exact ⟨indent_roundtrip, indent_zero⟩
+  exact ⟨indent_roundtrip, indent_zero, indent_text_positive⟩
 
 end LeanEditProofs

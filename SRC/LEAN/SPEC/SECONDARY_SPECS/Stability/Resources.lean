@@ -111,4 +111,20 @@ def bounded_append_size : Prop :=
     (_h : appendBounded buffer chunk = .ok out),
     buffer.data.size + chunk.size ≤ limit
 
+/--SECONDARY SPEC
+File admission requires regular-file metadata, an allowed volume and a size within the limit.
+-/
+def file_allowed_iff : Prop :=
+∀ (localOnly volumeLocal regular : Bool) (size : Nat),
+    fileAllowed localOnly volumeLocal regular size = true ↔
+      regular = true ∧ (localOnly = false ∨ volumeLocal = true) ∧ size ≤ maxFileBytes
+
+/--SECONDARY SPEC
+A bounded append succeeds exactly when the combined size fits its buffer limit.
+-/
+def bounded_append_succeeds_iff : Prop :=
+∀ {limit : Nat} (buffer : BoundedBytes limit) (chunk : ByteArray),
+    (∃ out, appendBounded buffer chunk = .ok out) ↔
+      buffer.data.size + chunk.size ≤ limit
+
 end LeanEditSpec

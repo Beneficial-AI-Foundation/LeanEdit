@@ -2,8 +2,8 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **0.7** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`;
-earlier releases were numbered 1.0.x and 1.3.0). The same sources also build for x86_64
+native desktop widgets. The current version is **1.4.0** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`;
+earlier releases were numbered 1.0.x and 1.3.0, and 0.7 was a development number). The same sources also build for x86_64
 Linux and x86_64 Windows; see [Linux](#linux), [Windows](#windows) and
 [Release builds](#release-builds-verilib).
 
@@ -56,15 +56,18 @@ requires the two to be identical.
 | `verification.json` | Specification-to-proof inventory and source fingerprints |
 
 Start with [the specification catalogue and its explicit limitations](SRC/LEAN/SPEC/README.md).
-The top-level folders are `SPECS_FOR_HUMANS/` (18 primary promises) and
-`SECONDARY_SPECS/` (74 supporting statements plus shared vocabulary). Each contains
+The top-level folders are `SPECS_FOR_HUMANS/` (19 primary promises) and
+`SECONDARY_SPECS/` (84 supporting statements plus shared vocabulary). Each contains
 `Privacy & Security/`, `Stability/` and `Correctness/`. Their
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC` markers are enforced by the checker.
-The 43 former primary specs are consolidated into 18 guarantees using 14 exact
-conjunctions and four unchanged primary statements. 77 of the 78 original proposition
-bodies are unchanged, with merged components now internal contracts; one,
+The 19 primary guarantees include 15 exact conjunctions of supporting contracts.
+All 78 original proposition bodies are preserved. One of them,
 `invalid_utf8_rejected`, was strengthened on 16 December 2026 to cover the app's own
-decoder (recorded in `SRC/LEAN/SPEC/catalogue.json`).
+decoder; its earlier statement about the Lean library function is kept as
+`library_invalid_utf8_rejected` (recorded in `SRC/LEAN/SPEC/catalogue.json`). The
+[certificate and specification review](SRC/DOC/certificate-spec-comparison.tex)
+led to nine additional contracts, including one for the document decoder's
+handling of UTF-8 after an optional leading BOM.
 The checker enforces the preservation catalogue and CSV/source agreement.
 SPEC imports no project proofs;
 `verification.json` records each statement's category and kind.
@@ -135,11 +138,11 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 0.7 passes **160 native assertions**, **9 process-guard tests** and
-**92 specification/proof checks**: 18 primary guarantees and 74 supporting
-contracts, including all 78 previously established propositions (one of them
-strengthened, see above). A certificate that counts every Lean theorem shows more than 92: the proof files also
-contain 11 helper lemmas (103 theorems in all at this commit).
+Version 1.4.0 passes **160 native assertions**, **9 process-guard tests** and
+**103 specification/proof checks**: 19 primary guarantees and 84 supporting
+contracts, including all 78 previously established propositions (one of them also
+in a stronger form, see above). A certificate that counts every Lean theorem shows more than 103: the proof files also
+contain 10 helper lemmas (113 theorems in all at this commit).
 The checker first compiles CODE alone, then SPEC with no proof artifacts, then
 checks that every named specification has its matching proof and permitted axioms.
 The proofs cover selected editor operations, not the complete native executable.
