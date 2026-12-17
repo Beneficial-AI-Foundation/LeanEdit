@@ -23,8 +23,9 @@ Turning it off asks first and lasts until you quit.
 SETTINGS
 Preferences > "Save preference file" is on by default. Only four settings are
 stored: line wrapping, status bar, font size and this switch, in
-%APPDATA%\LeanEdit.preferences. No document text, clipboard, searches or file
-names are stored. LeanEdit writes no logs or automatic backups.
+%USERPROFILE%\.config\leanedit.preferences (or below HOME if that variable is
+set). No document text, clipboard, searches or file names are stored. LeanEdit
+writes no logs or automatic backups.
 
 ON WINDOWS
 Shortcuts use Ctrl (Help > Keyboard Shortcuts lists them). Shell commands run
