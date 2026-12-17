@@ -49,7 +49,7 @@ LeanEdit 0.7 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 16 December 2026
 \note{\textbf{Current status.} LeanEdit 0.7 (formerly numbered 1.3.0) has Local mode (on at startup),
 lossless-save checks, private clipboard routing, settings-only preferences and file-write gates.
 There are \textbf{160 native test assertions}, \textbf{9 build-guard tests}, and
-\textbf{92 checked Lean theorems}. These are selected component proofs, not a
+\textbf{103 checked Lean theorems}. These are selected component proofs, not a
 whole-app crash-freedom or machine-wide confidentiality theorem. Desktop GUI
 validation remains unavailable in this restricted session.}
 \tableofcontents
@@ -135,7 +135,7 @@ from the workspace root:
 python3 SRC/BUILD/rebuild.py
 \end{verbatim}
 This compiles Lean to C and a native application, runs 160 native tests and
-nine build-guard tests, checks 92 universal theorems and their axioms, and
+nine build-guard tests, checks 103 universal theorems and their axioms, and
 compiles both this manual and the conversation record. The normal output is
 \path{dist/LeanEdit.app} with an adjacent ZIP and launchers. Build prerequisites
 and override options are listed in \path{README.md}.
@@ -500,7 +500,7 @@ Section~\ref{sec:tests}; related properties may overlap.
 \item In Local mode, the proved copy/cut/paste routes use a private app clipboard; Shell and Print cannot run.
 \item Turning preference saving OFF stops subsequent preference writes; the preferences payload contains only settings, never document or clipboard text.
 \end{itemize}
-The 92 proofs also cover write permissions, save conflicts, original-byte
+The 103 proofs also cover write permissions, save conflicts, original-byte
 preservation, encoding, resource checks, indentation and navigation. They are
 component guarantees: the native bridge, Tcl/Tk and macOS remain trusted, and
 whole-app crash freedom and machine-wide privacy are not proved.
@@ -522,22 +522,21 @@ layer has two top-level folders: \path{SPECS_FOR_HUMANS/} and
 \path{SECONDARY_SPECS/}. Each contains three category folders, in the order of the VeriApps Guide:
 \mbox{\texttt{Privacy \& Security/}}, \path{Stability/} and \path{Correctness/}.
 Across these folders,
-18 user-facing specifications have descriptions marked \code{/--PRIMARY SPEC};
-74 supporting contracts use \code{/--SECONDARY SPEC}. Four shared vocabulary
-definitions live under Correctness. The previous 43 human entries are consolidated
-into 14 exact conjunctions plus four distinct original statements. Their 39 component
-contracts move to SECONDARY\_SPECS, retaining their original names and proofs.
-77 of the 78 original proposition bodies are unchanged; \code{invalid_utf8_rejected}
-was strengthened on 16 December 2026 (Section on decoder primitives). The 14
-conjunctions bring the audit to 92 proofs. This shortens the human catalogue without losing guarantees.
+19 user-facing specifications have descriptions marked \code{/--PRIMARY SPEC};
+84 supporting contracts use \code{/--SECONDARY SPEC}. Four shared vocabulary
+definitions live under Correctness. The 19 primary guarantees consist of 15 exact
+conjunctions and four standalone statements. The audit covers all 78 original
+propositions, the earlier form of the one that was strengthened on 16 December 2026
+(\code{invalid_utf8_rejected}; see the section on decoder primitives), nine additional
+supporting contracts and the 15 conjunctions: 103 proofs.
 
 The checker enforces original proposition fingerprints, complete and exact merge
 membership, matching description markers, module reachability and CSV/source
 agreement. The preservation rules are recorded in \path{SRC/LEAN/SPEC/catalogue.json};
 \code{verification.json} records the resulting inventory and evidence.
 
-Privacy \& Security has 6 primary guarantees and 25 supporting contracts;
-Stability has 3 and 11; Correctness has 9 and 38. For example, the merged navigation
+Privacy \& Security has 6 primary guarantees and 27 supporting contracts;
+Stability has 3 and 13; Correctness has 10 and 44. For example, the merged navigation
 spec says forward results lie between the effective starting point and the text's
 end, while backward results lie between the beginning and that starting point.
 Endpoints are included, and a start beyond the text is treated as the end. This
@@ -558,10 +557,10 @@ an existing guarantee. See \path{SRC/LEAN/SPEC/README.md} for the full scope.
 
 The audit module \code{SRC/LEAN/PROOF/All.lean} imports the grouped proofs,
 which prove the named propositions in \code{SRC/LEAN/SPEC/}. The statements
-import the real application in \code{SRC/LEAN/CODE/LeanEdit.lean}. There are \textbf{92 named universal theorems}: 18 primary guarantees and
-74 supporting contracts. These include all 78 original propositions (one strengthened) and 14 new
-conjunctions. The 11 private helper lemmas are excluded from this count, so a
-certificate that counts every theorem shows 103. Every previous
+import the real application in \code{SRC/LEAN/CODE/LeanEdit.lean}. There are \textbf{103 named universal theorems}: 19 primary guarantees and
+84 supporting contracts. These include all 78 original propositions (one also in a stronger form) and 15
+conjunctions. The 10 private helper lemmas are excluded from this count, so a
+certificate that counts every theorem shows 113. Every previous
 theorem was rechecked after these changes.
 
 \Needspace{10\baselineskip}
@@ -626,6 +625,9 @@ a live filesystem.
 \subsubsection*{Successful saves and unchanged reloads}
 \code{prepareSave} encodes the requested text, decodes those bytes, and requires
 the result to contain exactly that text before calling the writer.
+\code{prepare_save_ok_iff} proves these are the exact conditions for successful
+preparation. \code{unedited_prepare_exact} proves that preparing a decoded document
+without edits at the same path returns the original bytes and document.
 \code{successful_save_certificate} proves a postcondition of the actual
 \code{saveDocument} IO computation: any successful result records bytes which
 decode to that result, contains exactly the input text, and satisfies the text
@@ -674,12 +676,14 @@ theorem invalid_utf8_rejected (path : String) (bytes : ByteArray)
 \end{samepage}
 This is a property of the editor's own decoder, the one \code{openDocument} uses,
 including its leading-BOM branch: the BOM bytes EF BB BF are themselves valid UTF-8,
-so if the bytes after them were valid the whole file would be too. (Until
-16 December 2026 the statement was only about the library primitive
-\code{String.fromUTF8?}.) The source also proves that encoding any Lean string and
+so if the bytes after them were valid the whole file would be too. The earlier
+statement, about the library primitive \code{String.fromUTF8?} alone, is kept as
+\code{library_invalid_utf8_rejected}. \code{document_utf8_validity} proves that the document
+decoder succeeds exactly when the bytes remaining after an optional leading BOM are
+valid UTF-8. The source also proves that encoding any Lean string and
 decoding it with \code{String.fromUTF8?} returns that string. For every path, \code{absent_document_is_empty} proves that
 \code{decodeDocument path none} returns the empty document record with that path.
-It does not prove the operating system accurately reports absence.
+Opening from disk also depends on successful path resolution, reading and the size check.
 
 \subsubsection*{5. Bounds for the slicing helper}
 For all strings $s$ and natural-number endpoints $a,b$, the proof establishes
@@ -699,7 +703,8 @@ Unicode classifier. For text length $L$ and requested start $i$, forward navigat
 returns an offset in $[\min(i,L),L]$; backward navigation returns an offset in
 $[0,\min(i,L)]$. These bounds hold regardless of the classifier's answers, including
 empty text and out-of-range starting offsets. Termination follows from the total
-list operations. Correct Unicode classification and bracket matching are separate,
+list operations. \code{word_navigation_clamps} proves that starting beyond the end
+gives the same result as starting at the end. Correct Unicode classification and bracket matching are separate,
 unproved properties.
 
 \subsubsection*{7. Indentation round trips}
@@ -707,7 +712,9 @@ unproved properties.
 that indenting each line by $n$ spaces and then unindenting by $n$ restores the
 entire string. This includes original tabs, leading spaces, empty lines, Unicode,
 and final newlines. The proof connects a per-line result to the actual line-splitting
-and joining operations. \code{indent_zero} proves that width zero leaves all text
+and joining operations. \code{indent_text_positive} proves that every split line
+receives the requested number of spaces, including the final empty line after a
+trailing newline. \code{indent_zero} proves that width zero leaves all text
 unchanged; the previous tab-removal bug was corrected. Two corresponding per-line
 results support these whole-text theorems.
 
@@ -721,15 +728,16 @@ mode reference and calls these entry points.
 
 The native reader and writer call the exported Lean \code{nativeFileAllowed}
 function. Its checked connection to \code{fileAllowed} and the file-policy theorems
-establish that accepted metadata respects the size, regular-file and local-volume
-rules. The caller must supply truthful metadata and obey the answer; the native
+characterize admission exactly by the supplied file size, regular-file flag and
+local-volume flag when Local mode is on. The caller must supply truthful metadata and obey the answer; the native
 code and OS supplying those facts are outside the proof.
 
 The shell accumulator has type \code{BoundedBytes maxShellBytes}, whose record
 contains both the bytes and a proof that their size is within the limit. The actual
 read loop uses \code{appendBounded}; a rejected chunk is not concatenated, and an
-accepted chunk preserves both the exact content and the bound. This is a bound on
-the logical byte buffer, not on all transient/native allocations.
+accepted chunk preserves both the exact content and the bound. An append succeeds
+exactly when its combined byte count fits the buffer limit. Shell uses separate 1 MiB
+buffers for standard output and standard error.
 
 Tcl clipboard routing, widget mutation guards, undo accounting, native descriptor
 operations and error messages are exercised by tests; they have not been given a
@@ -739,17 +747,20 @@ app execution is crash-free or cannot communicate externally.
 \subsubsection*{Private clipboard and restricted file writes}
 The Local-mode clipboard theorems identify reads and writes with the app-owned
 Lean reference. Cut writes that reference before deleting the selection. The
-Tcl bridge targets the same reference; Tcl clipboard and selection wrappers
-are tested to make zero calls to their replaced OS implementations.
+Tcl bridge targets the same reference. The Lean append entry point checks the
+combined UTF-8 size before updating the buffer. Tests cover the Tcl clipboard and
+selection wrappers' calls to the replaced OS implementations.
 
 The write-policy classification accepts only explicit document saves or permitted
 preferences persistence. Its native-facing function agrees with that policy and
 rejects unknown purpose tags. Rejected Lean calls return before invoking native
 IO. The C writer calls the policy before opening a writable file. Preferences
-also require the exact home-relative filename and a canonical parsed settings
-record; both exported predicates have proofs. With persistence OFF, the actual
-preferences-store function is identical to returning without doing IO. These
-facts do not yet constitute an exhaustive whole-program write-trace proof.
+also require the designated path under the supplied base directory and a canonical
+settings record. With persistence enabled, \code{store_preferences_on} links
+path resolution, parent directory creation on Linux and the authorized write of
+the encoded settings. A store attempt with permission OFF skips path lookup and
+writing. The explicit ON-to-OFF transition attempts to save OFF using the previous
+authorization. The setting switches OFF for the session even if that write fails.
 
 \subsection{Proof search and trust boundaries}\label{sec:trust}
 The proof search used the installed Lean 4.35.0-rc3 standard library and official
@@ -813,7 +824,7 @@ python3 SRC/BUILD/build_document.py
 \end{lstlisting}
 \end{samepage}
 The proof checker compiles CODE alone, then SPEC without project proof artifacts,
-then PROOF. It verifies a matching theorem for all 92 named propositions and audits
+then PROOF. It verifies a matching theorem for all 103 named propositions and audits
 their axioms. It writes \code{verification.json} with a statement/proof map and
 SHA-256 hashes of every Lean source and embedded/native dependencies. The full
 audit log is \path{.leanedit-build/proofs/verification.log}. It does not modify the application or rebuild its app bundle.
@@ -825,7 +836,7 @@ revision; subsequent work on this document should deliver a newly compiled PDF
 alongside the updated source.
 
 \textbf{Evidence for this edition.} The current native suite reported 160 passes;
-the 61 baseline assertions are catalogued above. The checker accepted 92 named
+the 61 baseline assertions are catalogued above. The checker accepted 103 named
 universal theorems. The application source digest (SHA-256 of
 \path{SRC/LEAN/CODE/LeanEdit.lean}) is recorded in \path{verification.json}.
 The full audit, proof digest and exact toolchain version are in

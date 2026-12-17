@@ -2,7 +2,7 @@ import Challenge.Definitions.PRIMARY_SPECS.Correctness.Editing
 
 namespace LeanEditProofs
 
-/-- Adding the same positive number of spaces to the start of every line, then removing them, restores the entire original text, including blank lines and line breaks at the end. Adding zero spaces changes nothing. -/
+/-- Positive indentation adds the requested number of spaces to every line, including empty lines and the empty line after a trailing line break. Removing that indentation restores the original text. Zero indentation leaves the text unchanged. -/
 theorem indentation_preserves_text : LeanEditSpec.indentation_preserves_text := sorry
 
 end LeanEditProofs

@@ -39,4 +39,12 @@ def indent_zero : Prop :=
   ∀ (text : String),
     indentText text 0 = text
 
+/--SECONDARY SPEC
+A positive indentation prefixes every split line with the requested number of spaces.
+-/
+def indent_text_positive : Prop :=
+∀ (text : String) (n : Nat), 0 < n →
+    indentText text (n : Int) =
+      join (((text.split '\n').toList.map (·.copy)).map (fun line ↦ spaces n ++ line))
+
 end LeanEditSpec

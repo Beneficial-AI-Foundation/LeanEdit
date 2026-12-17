@@ -1,0 +1,358 @@
+% !TeX program = xelatex
+\documentclass[11pt,a4paper,landscape]{article}
+\usepackage[top=13mm,bottom=14mm,left=15mm,right=15mm]{geometry}
+\usepackage{fontspec,xcolor,fvextra,fancyhdr,lastpage}
+\usepackage[hidelinks]{hyperref}
+\setmainfont{TeX Gyre Heros}
+\setmonofont{DejaVu Sans Mono}[Scale=0.94]
+\definecolor{Ink}{HTML}{18253A}
+\definecolor{Muted}{HTML}{46556B}
+\definecolor{Rule}{HTML}{CBD5E1}
+\definecolor{Accent}{HTML}{14645C}
+\color{Ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\footnotesize\color{Muted} The left column explains existing specifications. The right column presents findings, suggested wording, or additional claims checked in Lean.}
+\fancyfoot[R]{\footnotesize\color{Muted}\thepage\ / \pageref*{LastPage}}
+\DefineVerbatimEnvironment{LeanCode}{Verbatim}{
+ fontsize=\fontsize{8.8pt}{10.2pt}\selectfont,breaklines,breakanywhere,breaksymbolleft={},
+ xleftmargin=0pt,xrightmargin=0pt,baselinestretch=1,formatcom=\color{Ink}}
+\newcommand{\pagetopic}[2]{%
+ \pdfbookmark[0]{#1 #2}{#1}%
+ {\color{Accent}\small\bfseries LeanEdit Certificate and Specification Review}\par
+ {\LARGE\bfseries #1\enspace #2}\par
+ \medskip}
+\newcommand{\columnheading}[2]{%
+ {\large\bfseries\color{#1}#2}\par
+ {\color{Rule}\rule{\linewidth}{0.5pt}}\par}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\src}[2]{\href{run:#1}{\nolinkurl{#2}}}
+\newcommand{\primary}[1]{\href{run:../LEAN/SPEC/SPECS_FOR_HUMANS/#1.lean}{Primary specification \nolinkurl{#1.lean}}}
+\newcommand{\secondary}[1]{\href{run:../LEAN/SPEC/SECONDARY_SPECS/#1.lean}{Supporting specification \nolinkurl{#1.lean}}}
+\newcommand{\sourcefile}[1]{\par{\raggedright\footnotesize\color{Muted}#1\par}}
+\newenvironment{comparison}{\noindent\begin{minipage}[t]{0.482\textwidth}\raggedright}{\end{minipage}\par}
+\newcommand{\othercolumn}{\end{minipage}\hfill\begin{minipage}[t]{0.482\textwidth}\raggedright}
+\newcommand{\note}[2]{%
+ \medskip{\color{Rule}\noindent\rule{\textwidth}{0.5pt}}\par
+ {\small\textbf{#1}\quad #2}\par}
+
+\begin{document}
+% This records the findings against f8c92da. The current SPEC README maps them to
+% the integrated contracts and proofs on the later upstream baseline.
+\pagetopic{Overview}{What the Certificate Proves}
+\begin{comparison}
+\columnheading{Ink}{Existing Evidence}
+The review uses LeanEdit commit \code{f8c92da} as its baseline. It compares each of the 18 user-facing primary specifications with its Lean statement, supporting specifications, and relevant implementation entry points.
+
+The project's checker ran on Linux x86-64 with Lean \code{4.35.0-rc3} in a temporary copy. All 92 specification and proof pairs with matching names passed, including 18 primary and 74 supporting specifications. The 14 merged specifications are exact conjunctions of the original statements, and all 78 original statements passed their fingerprint checks. All 48 SHA-256 file hashes recorded in the certificate matched.
+
+The proofs depend only on the axioms \code{propext}, \code{Classical.choice}, and \code{Quot.sound}.
+\sourcefile{\src{../../verification.json}{verification.json}\quad
+\src{../../specs.csv}{specs.csv}\quad
+\src{../BUILD/check_proofs.py}{check_proofs.py}\quad
+\src{../LEAN/PROOF/All.lean}{PROOF/All.lean}}
+\othercolumn
+\columnheading{Accent}{Findings and Priorities}
+\textbf{Connect the UTF-8 specification to the document decoder (C2).}
+The user-facing description says document decoding rejects invalid UTF-8. The existing primary statement concerns a standard library function. A stronger acceptance condition can be proved for the document decoder itself.
+
+\textbf{Clarify the scope of several descriptions (C1--C3, C5, P1--P2, S1--S2).}
+The save theorems describe successful results and the conditions for reopening. The clipboard and write-authorization theorems cover specific entry points. The resource theorems concern the supplied values and individual buffers.
+
+Statements marked as checked in the right column passed type checking and an axiom audit in a temporary Lean file.
+\end{comparison}
+\note{Review baseline}{This report records the findings against \code{f8c92da}. The
+\src{../LEAN/SPEC/README.md}{current specification catalogue} maps them to the integrated proofs.
+Later upstream changes moved the Tcl policy and added platform-specific preference paths.
+The integrated preference theorem includes parent directory creation on Linux.}
+
+\clearpage
+\pagetopic{C1}{Saving, Reopening, and Unedited Round Trips}
+\begin{comparison}
+\columnheading{Ink}{Two Existing Primary Specifications}
+\sourcefile{\primary{Correctness/FileIntegrity}\quad
+\secondary{Correctness/FileIntegrity}}
+\begin{LeanCode}
+def save_and_reload_preserves_document : Prop :=
+  successful_save_certificate ∧
+  saved_file_unchanged_reload
+
+def unedited_document_roundtrip : Prop :=
+  loaded_unchanged_bytes ∧ unchanged_reload_io
+\end{LeanCode}
+\code{successful_save_certificate} assumes that \code{saveDocument} returns successfully. The returned document contains the exact input text, whose UTF-8 representation is at most 8 MiB, and records bytes that decode to the same \code{Document}.
+
+\code{saved_file_unchanged_reload} also assumes that the path resolves to the same save path on reopening and that the read returns those bytes. Under those conditions, \code{openDocument} returns the entire saved \code{Document}, including its path, bytes, BOM, and newline metadata. The unedited-document specification covers the encoding and decoding round trip.
+\othercolumn
+\columnheading{Accent}{Success Conditions and Save Preparation}
+Keep the postconditions for successful saves. The certified bytes are the data the Lean code passes to the writer. Persistence depends on the native write and subsequent read. The unedited guarantee assumes the original bytes decoded successfully.
+
+\code{encodeDocument doc text} takes the original document \code{doc} and the current editor text \code{text} and produces the bytes to write. For unchanged text, it reuses the original file bytes if available and otherwise encodes the text directly as UTF-8. For edited text, it follows the original document's recorded BOM and newline settings.
+
+The equality \code{bytes = encodeDocument doc text} means the returned \code{bytes} match the encoder output byte for byte. The two checked statements below describe save preparation. A full save also involves path resolution, conflict and size checks, and writing the file.
+\begin{LeanCode}
+theorem prepareSave_ok_iff (doc : Document)
+    (text path : String) (bytes : ByteArray)
+    (saved : Document) :
+    prepareSave doc text path = .ok (bytes, saved) ↔
+      bytes = encodeDocument doc text ∧
+      decodeDocumentData path (some bytes) = .ok saved ∧
+      saved.text = text
+
+theorem unedited_prepare_exact (path : String)
+    (raw : ByteArray) (doc : Document)
+    (h : decodeDocumentData path (some raw) = .ok doc) :
+    prepareSave doc doc.text path = .ok (raw, doc)
+\end{LeanCode}
+\end{comparison}
+\note{Example}{If the original file contains mixed newline styles, save preparation returns its exact bytes when the text is unchanged. For a default document, preparing to save \texttt{"a\textbackslash rb"} fails because decoding the bytes again would turn the carriage return into LF.}
+
+\clearpage
+\pagetopic{C2}{Invalid UTF-8 and Absent Documents}
+\begin{comparison}
+\columnheading{Ink}{Entry Points in the Existing Specifications}
+\sourcefile{\primary{Correctness/FileIntegrity}\quad
+\src{../LEAN/PROOF/FileIntegrity.lean}{PROOF/FileIntegrity.lean}}
+\begin{LeanCode}
+def invalid_utf8_rejected : Prop :=
+  ∀ (bytes : ByteArray) (_h : ¬ bytes.IsValidUTF8),
+    String.fromUTF8? bytes = none
+
+def absent_document_is_empty : Prop :=
+  ∀ (path : String),
+    decodeDocument path none = pure ({path} : Document)
+\end{LeanCode}
+The first statement concerns the Lean standard library alone. The document decoder detects and strips a leading UTF-8 BOM before calling that function. The primary specification should therefore refer directly to the document decoding entry point.
+
+The second statement describes the behavior when the input is \code{none}. When opening from disk through \code{openDocument}, the path must resolve successfully, the read must return \code{none}, and the subsequent size check must pass.
+\othercolumn
+\columnheading{Accent}{Proposed Document Decoding Specification}
+The checked equivalence below accounts for the optional BOM and requires decoding to succeed exactly when the remaining bytes are valid UTF-8.
+\begin{LeanCode}
+def payloadForAudit (bytes : ByteArray) : ByteArray :=
+  if bytes.size ≥ 3 && bytes[0]! == 239 &&
+      bytes[1]! == 187 && bytes[2]! == 191
+  then bytes.extract 3 bytes.size else bytes
+
+theorem decoder_accepts_iff (path : String)
+    (raw : ByteArray) :
+    (∃ doc, decodeDocumentData path (some raw) = .ok doc) ↔
+      (payloadForAudit raw).IsValidUTF8
+\end{LeanCode}
+This statement can serve as the primary specification, with the standard library statement as a supporting specification. Keep the absent-document statement and describe its condition as a read that supplies no byte array.
+\sourcefile{\src{../LEAN/CODE/LeanEdit.lean}{CODE/LeanEdit.lean}}
+\end{comparison}
+\note{Example}{The bytes \code{EF BB BF} decode to empty text. The decoder rejects \code{EF BB BF FF} because the bytes left after removing the BOM are invalid UTF-8. Both results were confirmed by evaluation in Lean.}
+
+\clearpage
+\pagetopic{C3}{Encoding Edited Text and Indentation}
+\begin{comparison}
+\columnheading{Ink}{Existing Encoding and Round-Trip Statements}
+\sourcefile{\primary{Correctness/Encoding}\quad
+\secondary{Correctness/Encoding}\quad\primary{Correctness/Editing}}
+\begin{LeanCode}
+def edited_file_format : Prop :=
+  changed_bom_encoding ∧
+  changed_no_bom_encoding ∧ changed_bom_prefix
+
+def indentation_preserves_text : Prop :=
+  indent_roundtrip ∧ indent_zero
+\end{LeanCode}
+The encoding statements assume that the new text satisfies \code{text ≠ doc.text}. The encoder replaces each LF with \code{doc.newline} and uses \code{doc.bom} to decide whether to prepend \code{EF BB BF}. The text itself can still produce that prefix with the flag off, for example if it starts with U+FEFF.
+
+The indentation statements prove that indenting and then reversing the indentation restores the original string, and that zero indentation leaves the string unchanged. An implementation that always returns its input also satisfies those two equations.
+\othercolumn
+\columnheading{Accent}{Encoding Wording and One-Step Indentation}
+Describe the encoding rule as follows. When the current text differs from the original, the encoder replaces LF according to the document's newline setting and uses the BOM flag to decide whether to prepend a marker. The preparation check in C1 determines whether the save preserves the text.
+
+To guarantee that each line receives the specified number of spaces, add the checked statement below alongside the existing round-trip proof.
+\begin{LeanCode}
+theorem indentText_positive (text : String)
+    (n : Nat) (h : 0 < n) :
+    indentText text (n : Int) =
+      join (((text.split '\n').toList.map (·.copy)).map
+        (fun line => spaces n ++ line))
+\end{LeanCode}
+This covers empty lines produced by splitting, including the empty line after a trailing newline. GUI selection replacement and cursor movement require separate proofs.
+\end{comparison}
+\note{Example}{Indenting \texttt{"a\textbackslash n"} by two spaces adds two leading spaces to each line, including the trailing empty line. Reversing the indentation restores \texttt{"a\textbackslash n"}.}
+
+\clearpage
+\pagetopic{C5}{Word Navigation Bounds and Behavior}
+\begin{comparison}
+\columnheading{Ink}{Existing Position Bounds}
+\sourcefile{\primary{Correctness/Navigation}\quad
+\secondary{Correctness/Navigation}}
+\begin{LeanCode}
+def word_navigation_safety : Prop :=
+  word_navigation_bounded ∧
+  word_forward_bounds ∧ word_backward_bounds
+\end{LeanCode}
+The effective starting position is \code{min offset text.length}. A forward result lies between that position and the end of the text, and a backward result lies between the start of the text and that position. Both intervals include their endpoints. Positions count Lean characters.
+
+These bounds constrain direction and range. For example, always returning the effective starting position satisfies all three bounds. The current primary specification already limits its description to range and direction.
+\othercolumn
+\columnheading{Accent}{Clamping the Starting Position}
+The checked equality below directly expresses that a start past the end of the text is treated as the end. The backward bound in the left column only guarantees that the result is at or before the effective starting position.
+\begin{LeanCode}
+theorem navigation_clamps (text : String)
+    (offset : Nat) (forward : Bool) :
+    wordBoundary text offset forward =
+      wordBoundary text (min offset text.length) forward
+\end{LeanCode}
+A future proof of the exact destination of a one-word move could define word boundaries with a separate character classifier specification, then verify Lean's position calculation and Tk's cursor dispatch.
+\end{comparison}
+\note{Example}{Using a non-space character classifier on \code{"one two"}, moving left from offset 100 (\code{forward = false}) returns position 4. Starting at the end of the text gives the same result.}
+
+\clearpage
+\pagetopic{P1}{Local Clipboard and File Write Authorization}
+\begin{comparison}
+\columnheading{Ink}{Existing Privacy Specifications}
+\sourcefile{\primary{Privacy \& Security/Clipboard}\quad\primary{Privacy \& Security/FilePrivacy}\quad
+\secondary{Privacy \& Security/Clipboard}\quad\secondary{Privacy \& Security/FilePrivacy}}
+\begin{LeanCode}
+def local_clipboard_isolation : Prop :=
+  local_clipboard_read ∧ local_clipboard_write ∧
+  local_copy_private ∧ local_cut_private
+
+def authorized_file_writes_only : Prop :=
+  write_permission_classification ∧
+  other_file_writes_rejected ∧
+  unrequested_document_write_rejected
+\end{LeanCode}
+In Local mode, the Lean read and write operations use an in-process reference. Copy skips the supplied deletion action. Cut checks the size and stores the text before running the deletion action, which runs only if storage succeeds.
+
+The write policy permits document writes with Save authorization and preference writes with persistence authorization. The write gate rejects all other purposes. The write entry point throws immediately for a document write if its authorization flag is false.
+\othercolumn
+\columnheading{Accent}{Additional Clipboard Append Specification}
+\begin{LeanCode}
+theorem tcl_private_clipboard_append (value : String) :
+    privateClipboardCall "append" value = (do
+      let old ← privateClipboard.get
+      withBudget (old.utf8ByteSize + value.utf8ByteSize)
+        maxTextBytes (pure ())
+      privateClipboard.set (old ++ value)
+      pure "")
+\end{LeanCode}
+\sourcefile{\src{../LEAN/CODE/LeanEdit.lean}{CODE/LeanEdit.lean}\quad
+\src{../NATIVE/bridge.c}{bridge.c}\quad
+\src{../LEAN/TCL/resource_guard.tcl}{resource_guard.tcl}}
+\end{comparison}
+\note{Example}{If a clipboard write exceeds 8 MiB, the checked storage operation returns an error and Cut skips the deletion action.}
+
+\clearpage
+\pagetopic{P2}{Preference File Contents, Path, and Disabling Persistence}
+\begin{comparison}
+\columnheading{Ink}{Three File Constraints and Three Persistence Constraints}
+\sourcefile{\primary{Privacy \& Security/FilePrivacy}\quad\secondary{Privacy \& Security/FilePrivacy}}
+\begin{LeanCode}
+def preferences_content_and_location : Prop :=
+  preferences_payload_only ∧
+  preferences_path_fixed ∧ preferences_payload_valid
+
+def preferences_persistence_control : Prop :=
+  preferences_default_on ∧
+  actual_preferences_off_no_write ∧
+  disabled_preferences_write_rejected
+\end{LeanCode}
+When enabled, the generic persistence function passes \code{encodePreferences p} to its writer. The encoder uses only four preference fields and clamps the font size to the range 6 to 48. Bytes that pass validation decode to preferences and match their re-encoding exactly.
+
+The path check compares the supplied path with a fixed location under the given home directory. \code{preferencesFilePath} uses the same macOS-style relative path on every platform. Platform-specific settings directories on Linux and Windows are outside the scope of this specification.
+\begin{LeanCode}
+Library/Preferences/local.productivity.LeanEdit.preferences
+\end{LeanCode}
+
+Persistence is enabled by default. With \code{false}, \code{storePreferences} returns without resolving a path or writing a file. The file write entry point also rejects unauthorized preference writes.
+\othercolumn
+\columnheading{Accent}{Persistence at the Application Entry Point}
+The checked equality below unfolds the enabled branch, connecting the save entry point to path lookup, four-field encoding, and the authorized write.
+\begin{LeanCode}
+theorem storePreferences_on (p : Preferences) :
+    storePreferences true p = (do
+      let path ← preferencesPath
+      writeFileFor .preferences false true path
+        (encodePreferences p))
+\end{LeanCode}
+The existing distinction for disabling persistence still applies. When switching from enabled to disabled, \code{setSavePreferences} uses the previous authorization to attempt to write a preference record marked disabled. Subsequent save requests with the flag off return immediately. If the transition write fails, persistence is still disabled for the current session. Whether it stays disabled after a restart depends on the record on disk.
+
+\sourcefile{\src{../LEAN/CODE/LeanEdit.lean}{CODE/LeanEdit.lean}}
+\end{comparison}
+\note{Scope}{Local mode and Save preference file are independent switches. The proved disabled path uses the preference persistence authorization flag.}
+
+\clearpage
+\pagetopic{S1}{Local Mode and File Admission}
+\begin{comparison}
+\columnheading{Ink}{Existing Security and File Admission Specifications}
+\sourcefile{\primary{Privacy \& Security/ExportPolicy}\quad\primary{Stability/Resources}}
+\begin{LeanCode}
+def local_shell_and_print_rejected : Prop :=
+  local_shell_rejected ∧ local_print_rejected
+
+def remote_file_rejected : Prop :=
+  ∀ (regular : Bool) (size : Nat),
+    fileAllowed true false regular size = false
+
+def file_admission_safety : Prop :=
+  oversized_file_rejected ∧ special_file_rejected
+\end{LeanCode}
+When the Local flag is true, \code{launchShellWithMode} and \code{printTextWithMode} immediately return Local mode errors.
+
+\code{fileAllowed} uses the supplied regular-file flag, local-volume flag, and file size. Local mode rejects volumes marked nonlocal. Both modes reject requests for files marked nonregular or reported to exceed 16 MiB.
+\othercolumn
+\columnheading{Accent}{Guarantees for the Supplied Inputs}
+Keep the existing wording and qualify Shell and Print as requests that go through these entry points. The file statements describe a decision based on metadata supplied by the native layer. The source of that metadata, volume classification across platforms, system access, and end-to-end network behavior are part of the certificate's trust boundary.
+
+The checked equivalence below expresses both acceptance and rejection in one specification.
+\begin{LeanCode}
+theorem fileAllowed_iff (localOnly volumeLocal regular : Bool)
+    (size : Nat) :
+    fileAllowed localOnly volumeLocal regular size = true ↔
+      regular = true ∧
+      (localOnly = false ∨ volumeLocal = true) ∧
+      size ≤ maxFileBytes
+\end{LeanCode}
+\sourcefile{\secondary{Privacy \& Security/ExportPolicy}\quad
+\secondary{Stability/Resources}\quad
+\src{../NATIVE/bridge.c}{bridge.c}}
+\end{comparison}
+\note{Example}{A file reported as regular and exactly 16 MiB passes the policy if it meets the volume rule. One additional byte causes rejection.}
+
+\clearpage
+\pagetopic{S2}{Budget Checks and Shell Output Buffers}
+\begin{comparison}
+\columnheading{Ink}{Existing Budget and Append Specifications}
+\sourcefile{\primary{Stability/Resources}\quad\secondary{Stability/Resources}}
+\begin{LeanCode}
+def budget_rejects_without_effects : Prop :=
+  ∀ {α : Type} (used limit : Nat) (body : IO α)
+    (_h : limit < used),
+    withBudget used limit body = throw budgetError
+
+def bounded_shell_output : Prop :=
+  bounded_append_rejects ∧ bounded_append_content ∧
+  bounded_append_size
+\end{LeanCode}
+When the budget is exceeded, the check skips the supplied \code{body}. \code{budget_accepts} also proves that the check returns the original action when the value is within the limit. The work of calculating \code{used} or constructing the input is outside the scope of this statement.
+
+The append specifications prove that exceeding the limit returns an error and that success preserves byte order, byte content, and the size bound. The bound comes from the limit of each \code{BoundedBytes limit} buffer.
+\othercolumn
+\columnheading{Accent}{Append Conditions and Per-Stream Limits}
+The equivalence below characterizes successful appends and has been checked against the current implementation.
+\begin{LeanCode}
+theorem append_succeeds_iff {limit : Nat}
+    (buffer : BoundedBytes limit) (chunk : ByteArray) :
+    (∃ out, appendBounded buffer chunk = .ok out) ↔
+      buffer.data.size + chunk.size ≤ limit
+\end{LeanCode}
+Shell reads use separate 1 MiB buffers for stdout and stderr and read up to 4096 bytes at a time. After an overflow, the caller attempts to terminate the child process. The existing append statement guarantees an error return. The generic append function hard-codes 1 MiB in its error string, so describe the generic specification in terms of \code{limit} and give 1 MiB as the Shell-specific limit.
+
+The input budget, buffer capacity, total process memory, and memory the operating system can allocate are distinct quantities.
+\sourcefile{\src{../LEAN/CODE/LeanEdit.lean}{CODE/LeanEdit.lean}}
+\end{comparison}
+\note{Example}{If stdout has accumulated 1022 KiB, appending a 4 KiB chunk would exceed 1 MiB, so the append is rejected. Stderr has its own buffer.}
+
+\end{document}

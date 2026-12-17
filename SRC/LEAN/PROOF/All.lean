@@ -165,6 +165,27 @@ import PROOF.Navigation
 #check (LeanEditProofs.preferences_payload_valid : LeanEditSpec.preferences_payload_valid)
 #print axioms LeanEditProofs.preferences_payload_valid
 
+#check (LeanEditProofs.prepare_save_ok_iff : LeanEditSpec.prepare_save_ok_iff)
+#print axioms LeanEditProofs.prepare_save_ok_iff
+#check (LeanEditProofs.unedited_prepare_exact : LeanEditSpec.unedited_prepare_exact)
+#print axioms LeanEditProofs.unedited_prepare_exact
+#check (LeanEditProofs.library_invalid_utf8_rejected : LeanEditSpec.library_invalid_utf8_rejected)
+#print axioms LeanEditProofs.library_invalid_utf8_rejected
+#check (LeanEditProofs.document_utf8_validity : LeanEditSpec.document_utf8_validity)
+#print axioms LeanEditProofs.document_utf8_validity
+#check (LeanEditProofs.indent_text_positive : LeanEditSpec.indent_text_positive)
+#print axioms LeanEditProofs.indent_text_positive
+#check (LeanEditProofs.word_navigation_clamps : LeanEditSpec.word_navigation_clamps)
+#print axioms LeanEditProofs.word_navigation_clamps
+#check (LeanEditProofs.tcl_private_clipboard_append : LeanEditSpec.tcl_private_clipboard_append)
+#print axioms LeanEditProofs.tcl_private_clipboard_append
+#check (LeanEditProofs.store_preferences_on : LeanEditSpec.store_preferences_on)
+#print axioms LeanEditProofs.store_preferences_on
+#check (LeanEditProofs.file_allowed_iff : LeanEditSpec.file_allowed_iff)
+#print axioms LeanEditProofs.file_allowed_iff
+#check (LeanEditProofs.bounded_append_succeeds_iff : LeanEditSpec.bounded_append_succeeds_iff)
+#print axioms LeanEditProofs.bounded_append_succeeds_iff
+
 -- Merged primary promises; each component remains independently audited.
 #check (LeanEditProofs.indentation_preserves_text : LeanEditSpec.indentation_preserves_text)
 #print axioms LeanEditProofs.indentation_preserves_text
@@ -194,3 +215,6 @@ import PROOF.Navigation
 #print axioms LeanEditProofs.file_admission_safety
 #check (LeanEditProofs.bounded_shell_output : LeanEditSpec.bounded_shell_output)
 #print axioms LeanEditProofs.bounded_shell_output
+
+#check (LeanEditProofs.document_utf8_decoding : LeanEditSpec.document_utf8_decoding)
+#print axioms LeanEditProofs.document_utf8_decoding

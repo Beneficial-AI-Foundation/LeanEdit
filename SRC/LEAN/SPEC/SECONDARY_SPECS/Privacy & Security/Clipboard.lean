@@ -60,4 +60,15 @@ action does or whether it succeeds.
 def local_cut_private : Prop :=
   ∀ (value : String) (deletion : IO Unit), copyOrCutWithMode true value true deletion = (withBudget value.utf8ByteSize maxTextBytes (privateClipboard.set value) *> deletion)
 
+/--SECONDARY SPEC
+The Tcl-facing private clipboard append checks the combined UTF-8 byte count before updating the buffer.
+-/
+def tcl_private_clipboard_append : Prop :=
+∀ (value : String),
+    privateClipboardCall "append" value = (do
+      let old ← privateClipboard.get
+      withBudget (old.utf8ByteSize + value.utf8ByteSize) maxTextBytes (pure ())
+      privateClipboard.set (old ++ value)
+      pure "")
+
 end LeanEditSpec

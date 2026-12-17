@@ -67,6 +67,25 @@ theorem invalid_utf8_rejected : LeanEditSpec.invalid_utf8_rejected := by
   intro path bytes h
   simp [decodeDocument, decode_data_invalid path bytes h]
 
+theorem library_invalid_utf8_rejected : LeanEditSpec.library_invalid_utf8_rejected := by
+  intro bytes h
+  simp [String.fromUTF8?, h]
+
+theorem document_utf8_validity : LeanEditSpec.document_utf8_validity := by
+  intro path raw
+  simp only [decodeDocumentData]
+  generalize (if raw.size ≥ 3 && raw[0]! == 239 && raw[1]! == 187 && raw[2]! == 191
+    then raw.extract 3 raw.size else raw) = payload
+  by_cases valid : payload.IsValidUTF8
+  · have decode : String.fromUTF8? payload = some (String.fromUTF8 payload valid) := by
+      simp [String.fromUTF8?, valid]
+    exact iff_of_true ⟨_, by rw [decode]; rfl⟩ valid
+  · have decode := library_invalid_utf8_rejected payload valid
+    exact iff_of_false (by rw [decode]; rintro ⟨doc, h⟩; cases h) valid
+
+theorem document_utf8_decoding : LeanEditSpec.document_utf8_decoding :=
+  ⟨document_utf8_validity, library_invalid_utf8_rejected⟩
+
 theorem absent_document_is_empty : LeanEditSpec.absent_document_is_empty := by
   unfold LeanEditSpec.absent_document_is_empty
   intro path
@@ -104,16 +123,19 @@ theorem unchanged_reload_io : LeanEditSpec.unchanged_reload_io := by
   exact successful_decode_io _ _ _ (unchanged_reload path raw doc h)
 
 
-private theorem prepare_correct (doc : Document) (text path : String) (bytes : ByteArray)
-    (saved : Document) (h : prepareSave doc text path = .ok (bytes, saved)) :
-    decodeDocumentData path (some bytes) = .ok saved ∧ saved.text = text := by
-  dsimp only [prepareSave] at h
-  split at h
-  · cases h
-  · split at h
+theorem prepare_save_ok_iff : LeanEditSpec.prepare_save_ok_iff := by
+  intro doc text path bytes saved
+  constructor
+  · intro h
+    dsimp only [prepareSave] at h
+    split at h
     · cases h
-      exact ⟨by assumption, by assumption⟩
-    · cases h
+    · split at h
+      · cases h
+        exact ⟨rfl, by assumption, by assumption⟩
+      · cases h
+  · rintro ⟨rfl, decoded, sameText⟩
+    simp [prepareSave, decoded, sameText]
 
 private theorem completes_bind {α β : Type} (action : IO α) (next : α → IO β) (value : β)
     (h : LeanEditSpec.IOCompletes (action >>= next) value) :
@@ -150,12 +172,12 @@ private theorem completes_budget {α : Type} (used limit : Nat) (body : IO α) (
 theorem prepared_save_reloads : LeanEditSpec.prepared_save_reloads := by
   unfold LeanEditSpec.prepared_save_reloads
   intro doc text path bytes saved h
-  exact (prepare_correct doc text path bytes saved h).1
+  exact ((prepare_save_ok_iff doc text path bytes saved).mp h).2.1
 
 theorem prepared_save_preserves_text : LeanEditSpec.prepared_save_preserves_text := by
   unfold LeanEditSpec.prepared_save_preserves_text
   intro doc text path bytes saved h
-  exact (prepare_correct doc text path bytes saved h).2
+  exact ((prepare_save_ok_iff doc text path bytes saved).mp h).2.2
 
 theorem prepared_save_remembers_bytes : LeanEditSpec.prepared_save_remembers_bytes := by
   unfold LeanEditSpec.prepared_save_remembers_bytes
@@ -232,12 +254,17 @@ theorem saved_file_unchanged_reload : LeanEditSpec.saved_file_unchanged_reload :
   rfl
 
 
+theorem unedited_prepare_exact : LeanEditSpec.unedited_prepare_exact := by
+  intro path raw doc decoded
+  exact (prepare_save_ok_iff doc doc.text path raw doc).mpr
+    ⟨(loaded_unchanged_bytes path raw doc decoded).symm, decoded, rfl⟩
+
 theorem save_and_reload_preserves_document : LeanEditSpec.save_and_reload_preserves_document := by
   unfold LeanEditSpec.save_and_reload_preserves_document
-  exact ⟨successful_save_certificate, saved_file_unchanged_reload⟩
+  exact ⟨successful_save_certificate, saved_file_unchanged_reload, prepare_save_ok_iff⟩
 
 theorem unedited_document_roundtrip : LeanEditSpec.unedited_document_roundtrip := by
   unfold LeanEditSpec.unedited_document_roundtrip
-  exact ⟨loaded_unchanged_bytes, unchanged_reload_io⟩
+  exact ⟨loaded_unchanged_bytes, unchanged_reload_io, unedited_prepare_exact⟩
 
 end LeanEditProofs

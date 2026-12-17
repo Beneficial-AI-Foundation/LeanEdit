@@ -1,5 +1,5 @@
 {
-  "description": "Merged primary propositions are exact conjunctions of unchanged, independently proved component contracts. Original body fingerprints exclude comments and whitespace.",
+  "description": "Primary conjunctions combine independently proved contracts. Original and additional contract fingerprints exclude comments and whitespace.",
   "original_specifications": {
     "local_clipboard_route": "f4f594319f1eb6730257d607bbadd75e4aa8889ad63286764cd44f37a2371b1b",
     "tcl_private_clipboard_read": "db9f830b36b640b1e915a27d606ee9e42afed13a003b97542bb88562c3082b7b",
@@ -128,7 +128,8 @@
   "merged_primary_specifications": {
     "indentation_preserves_text": [
       "indent_roundtrip",
-      "indent_zero"
+      "indent_zero",
+      "indent_text_positive"
     ],
     "edited_file_format": [
       "changed_bom_encoding",
@@ -137,16 +138,19 @@
     ],
     "save_and_reload_preserves_document": [
       "successful_save_certificate",
-      "saved_file_unchanged_reload"
+      "saved_file_unchanged_reload",
+      "prepare_save_ok_iff"
     ],
     "unedited_document_roundtrip": [
       "loaded_unchanged_bytes",
-      "unchanged_reload_io"
+      "unchanged_reload_io",
+      "unedited_prepare_exact"
     ],
     "word_navigation_safety": [
       "word_navigation_bounded",
       "word_forward_bounds",
-      "word_backward_bounds"
+      "word_backward_bounds",
+      "word_navigation_clamps"
     ],
     "save_conflict_protection": [
       "rejected_save_is_error",
@@ -163,7 +167,8 @@
       "local_clipboard_read",
       "local_clipboard_write",
       "local_copy_private",
-      "local_cut_private"
+      "local_cut_private",
+      "tcl_private_clipboard_append"
     ],
     "authorized_file_writes_only": [
       "write_permission_classification",
@@ -178,7 +183,8 @@
     "preferences_content_and_location": [
       "preferences_payload_only",
       "preferences_path_fixed",
-      "preferences_payload_valid"
+      "preferences_payload_valid",
+      "store_preferences_on"
     ],
     "local_shell_and_print_rejected": [
       "local_shell_rejected",
@@ -186,12 +192,18 @@
     ],
     "file_admission_safety": [
       "oversized_file_rejected",
-      "special_file_rejected"
+      "special_file_rejected",
+      "file_allowed_iff"
     ],
     "bounded_shell_output": [
       "bounded_append_rejects",
       "bounded_append_content",
-      "bounded_append_size"
+      "bounded_append_size",
+      "bounded_append_succeeds_iff"
+    ],
+    "document_utf8_decoding": [
+      "document_utf8_validity",
+      "library_invalid_utf8_rejected"
     ]
   },
   "strengthened_specifications": {
@@ -199,7 +211,19 @@
       "date": "2026-12-16",
       "previous_body_sha256": "d9843a0b5cd2d963e47549c902dbacaf3bfba5864b163021cd4008b0fb06a2e0",
       "previous_statement": "forall bytes, not bytes.IsValidUTF8 -> String.fromUTF8? bytes = none (a property of the Lean library decoder only)",
-      "reason": "Review finding (G20): the description promised that the app rejects invalid UTF-8. The statement now covers the app decoder decodeDocument, including the leading-BOM branch, and the previous statement is implied by its proof."
+      "reason": "Review finding (G20): the description promised that the app rejects invalid UTF-8. The statement now covers the app decoder decodeDocument, including the leading-BOM branch, and the previous statement is implied by its proof. Since 17 December 2026 the previous statement is also kept, unchanged, as library_invalid_utf8_rejected."
     }
+  },
+  "additional_specifications": {
+    "prepare_save_ok_iff": "f1ba9c9b936263a399388700b963c048c167edda61ba541899361c2a0072ce76",
+    "unedited_prepare_exact": "63b519e6d9b1c6608b622791437dcaebfeb6928c265a8e550a03fdc0361f3510",
+    "library_invalid_utf8_rejected": "d9843a0b5cd2d963e47549c902dbacaf3bfba5864b163021cd4008b0fb06a2e0",
+    "document_utf8_validity": "7e01ac4edee86aefc1e2e337f5cc2981bdd3ec7f9461e583e7e7f76a56ef513d",
+    "indent_text_positive": "13cd34f4a25827ee511eef32ea589691c4c617e19152d664c95c060fd7bca0dd",
+    "word_navigation_clamps": "df7616a37670ac5eb41514c660172a8b821803ae11b34c523bac270636405c4b",
+    "tcl_private_clipboard_append": "00c76ff06b9ffb8dc49a4f1e9eb8a5d3a00e4aa12d9cbcb9ad41290c37f3453f",
+    "store_preferences_on": "5e2709c5a089be399b5e529a8247a00bfdf86c75dbb0067a48c07843e24bc7ea",
+    "file_allowed_iff": "089f25324d0df1f4a0ca580d08c62c591c177a65950f85682918aa6c536f0016",
+    "bounded_append_succeeds_iff": "ed806b576e688dae1da6d176fc40cecb908d86b48d67f0e4d263af7fc193e4ae"
   }
 }
