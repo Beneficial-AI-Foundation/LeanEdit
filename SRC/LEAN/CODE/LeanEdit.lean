@@ -1257,13 +1257,21 @@ def refreshExportMenus : IO Unit := do
 def shellLocalError : IO.Error :=
   IO.userError "Local mode is on, so shell commands are turned off. Turn off Preferences > Local mode to run them."
 
+/-- The height of a new window. Tk's geometry leaves out the title bar, and on
+    Windows the taskbar covers the bottom of the screen, so 700 pixels on an
+    800-pixel screen hide the status bar there; keep the window within the screen. -/
+def newWindowHeight : IO Nat := do
+  if !onWindows then return 700
+  let screen := number (← tk #["winfo","screenheight","."])
+  return max 300 (min 700 (screen - 200))
+
 def newWindow (doc : Document := {}) : IO String := do
   withBudget ((← windows.get).size + 1) maxWindows (pure ())
   withBudget doc.text.utf8ByteSize maxTextBytes (pure ())
   serial.modify (·+1)
   let id := s!".e{← serial.get}"
   let pane := id++".frame.t0"
-  cmd #["toplevel",id]; cmd #["wm","geometry",id,"950x700"]; cmd #["wm","minsize",id,"500","300"]
+  cmd #["toplevel",id]; cmd #["wm","geometry",id,s!"950x{← newWindowHeight}"]; cmd #["wm","minsize",id,"500","300"]
   cmd #["wm","protocol",id,"WM_DELETE_WINDOW",← actionScript id #["close"]]
   cmd #["frame",id++".frame"]; cmd #["pack",id++".frame","-fill","both","-expand","1"]
   cmd #["grid","rowconfigure",id++".frame","0","-weight","1"]
@@ -1276,7 +1284,8 @@ def newWindow (doc : Document := {}) : IO String := do
   cmd #["grid",id++".frame.v","-row","0","-column","1","-sticky","ns"]
   cmd #["grid",id++".frame.h","-row","1","-column","0","-sticky","ew"]
   cmd #["label",id++".status","-anchor","w","-relief","sunken","-padx","6"]
-  cmd #["pack",id++".status","-fill","x"]
+  -- Packed before the expanding text frame, so a small window shrinks the text, not the status bar.
+  cmd #["pack",id++".status","-side","bottom","-fill","x","-before",id++".frame"]
   cmd #["menu",id++".menu","-tearoff","0"]; cmd #[id,"configure","-menu",id++".menu"]
   for (caption,items) in menuItems do
     let m := id++".menu."++(if caption == "Window" then "documents" else caption.toLower)
@@ -1659,7 +1668,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
     changePreferences {(← preferences.get) with wrapLines := wrap == "word"}
   | "toggle_status" =>
     let visible :=  !(truth (← tk #["winfo","ismapped",id++".status"]))
-    if visible then cmd #["pack",id++".status","-fill","x"]
+    if visible then cmd #["pack",id++".status","-side","bottom","-fill","x","-before",id++".frame"]
     else cmd #["pack","forget",id++".status"]
     changePreferences {(← preferences.get) with showStatus := visible}
   | "toggle_overtype" =>
@@ -2051,6 +2060,18 @@ def guiTests : IO Unit := do
   let id ← newWindow
   check "GUI editor font uses the chosen monospace family"
     ((← tk #["font","actual",← tk #[(← getWindow id).pane,"cget","-font"],"-family"]) == (← monoFamily))
+  let ownSize ← tk #["wm","geometry",id]
+  let statusVisible : String → IO Bool := fun size => do
+    cmd #["wm","geometry",id,size]; cmd #["update"]
+    let height := number (← tk #["winfo","height",id++".status"])
+    let full := number (← tk #["winfo","reqheight",id++".status"])
+    let bottom := number (← tk #["winfo","y",id++".status"]) + height
+    return truth (← tk #["winfo","ismapped",id++".status"]) && height >= full && bottom <= number (← tk #["winfo","height",id])
+  check "GUI status bar stays visible in a small window" ((← statusVisible "640x420") && (← statusVisible "500x300"))
+  dispatch id "toggle_status" #[]; dispatch id "toggle_status" #[]
+  check "GUI Show / Hide Status keeps the status bar visible in a small window"
+    ((← statusVisible "500x300") && (← tk #["pack","slaves",id]) == s!"{id}.status {id}.frame")
+  cmd #["wm","geometry",id,ownSize]; cmd #["update"]
   -- Modal dialogs become failures in the automated GUI suite.
   script "rename tk_messageBox original_messageBox; proc tk_messageBox {args} {error $args}"
   script "proc ::tk::MessageBox {args} {error $args}; proc ::leanedit::choose {args} {error $args}"
