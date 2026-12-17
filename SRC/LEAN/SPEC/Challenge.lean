@@ -1,6 +1,6 @@
-import Challenge.Security.Sharing_restrictions
-import Challenge.Privacy.Clipboard
-import Challenge.Privacy.File_privacy
+import Challenge.Privacy_and_Security.Sharing_restrictions
+import Challenge.Privacy_and_Security.Clipboard
+import Challenge.Privacy_and_Security.File_privacy
 import Challenge.Stability.Size_and_usage_limits
 import Challenge.Correctness.Editing
 import Challenge.Correctness.How_text_is_stored

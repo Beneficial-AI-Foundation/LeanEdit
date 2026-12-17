@@ -62,7 +62,7 @@
     "indent_zero": "4b28111fbe15457b80b2348757715835e6e50d321d1be9f2cb5daa77e093d781",
     "loaded_unchanged_bytes": "09183ebc1fb16c332cf1011aa4be418027346ce3d9890494941f082cc8413c7a",
     "unchanged_reload_io": "8de0396c259389607455f69b2ff7479eac5e531c9332b0199d51ac3233740d45",
-    "invalid_utf8_rejected": "d9843a0b5cd2d963e47549c902dbacaf3bfba5864b163021cd4008b0fb06a2e0",
+    "invalid_utf8_rejected": "e07e09853d4534acd5e74ac6f7ed9ff0c846be3c4396a928212f3171d2304527",
     "absent_document_is_empty": "af4327f1c3abf48c7d9e84ad964dfbc2c0b221d69c36f80cd06827853ee5fe78",
     "successful_save_certificate": "7ea02273277df5438fe91cd57feacee9bf00f273092b9adf8c958e8184d1abd0",
     "saved_file_unchanged_reload": "912e89ff29d2dd2172d09eb6b2b8cc20f35ed5c43d82c1936588dc87732b53be",
@@ -193,5 +193,13 @@
       "bounded_append_content",
       "bounded_append_size"
     ]
+  },
+  "strengthened_specifications": {
+    "invalid_utf8_rejected": {
+      "date": "2026-12-16",
+      "previous_body_sha256": "d9843a0b5cd2d963e47549c902dbacaf3bfba5864b163021cd4008b0fb06a2e0",
+      "previous_statement": "forall bytes, not bytes.IsValidUTF8 -> String.fromUTF8? bytes = none (a property of the Lean library decoder only)",
+      "reason": "Review finding (G20): the description promised that the app rejects invalid UTF-8. The statement now covers the app decoder decodeDocument, including the leading-BOM branch, and the previous statement is implied by its proof."
+    }
   }
 }

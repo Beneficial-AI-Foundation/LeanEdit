@@ -1,4 +1,4 @@
-import Challenge.Definitions.SPECS_FOR_HUMANS.Correctness.SaveSafety
+import Challenge.Definitions.PRIMARY_SPECS.Correctness.SaveSafety
 
 namespace LeanEditProofs
 

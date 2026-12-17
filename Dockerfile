@@ -59,5 +59,6 @@ RUN cd tk/unix \
 # 4. Build LeanEdit; build.py also runs the native self-tests.
 FROM toolchain AS leanedit
 WORKDIR /src
+COPY LICENSE ./
 COPY SRC/ SRC/
 RUN python3 SRC/BUILD/build.py --toolchain /opt/lean --tk-bundle /opt/tcltk

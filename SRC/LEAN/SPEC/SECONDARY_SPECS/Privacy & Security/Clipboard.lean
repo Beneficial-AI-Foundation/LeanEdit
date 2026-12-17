@@ -1,7 +1,7 @@
 import CODE.LeanEdit
 
 /-!
-# Privacy: Clipboard
+# Privacy & Security: Clipboard
 
 Existing Local-mode clipboard routes. Native callbacks, the OS and other
 programs remain outside a whole-machine confidentiality theorem.

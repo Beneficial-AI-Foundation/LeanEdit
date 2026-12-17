@@ -1,4 +1,4 @@
-import Challenge.Definitions.SPECS_FOR_HUMANS.Stability.Resources
+import Challenge.Definitions.PRIMARY_SPECS.Stability.Resources
 
 namespace LeanEditProofs
 

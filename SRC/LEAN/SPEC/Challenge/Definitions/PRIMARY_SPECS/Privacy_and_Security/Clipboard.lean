@@ -1,8 +1,8 @@
 import CODE.LeanEdit
-import SPEC.SECONDARY_SPECS.Privacy.Clipboard
+import SPEC.SECONDARY_SPECS.«Privacy & Security».Clipboard
 
 /-!
-# Privacy: Clipboard
+# Privacy & Security: Clipboard
 
 Existing Local-mode clipboard routes. Native callbacks, the OS and other
 programs remain outside a whole-machine confidentiality theorem.

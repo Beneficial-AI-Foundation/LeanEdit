@@ -1,8 +1,8 @@
 import CODE.LeanEdit
-import SPEC.SECONDARY_SPECS.Security.ExportPolicy
+import SPEC.SECONDARY_SPECS.«Privacy & Security».ExportPolicy
 
 /-!
-# Security: ExportPolicy
+# Privacy & Security: ExportPolicy
 
 Existing Local-mode export and remote-volume gates. These component contracts
 do not prove absence of all inbound or outbound network activity.

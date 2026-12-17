@@ -24,7 +24,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\textcolor{ink}{LeanEdit}}
 \fancyhead[R]{\small User guide, tests and verification}
-\fancyfoot[L]{\small 30 November 2026}
+\fancyfoot[L]{\small 16 December 2026}
 \fancyfoot[R]{\small\thepage\ / \pageref*{LastPage}}
 \renewcommand{\headrulewidth}{0.3pt}
 \setcounter{tocdepth}{2}
@@ -35,7 +35,7 @@
     {≠}{{$\ne$}}1 {∧}{{$\land$}}1 {↔}{{$\leftrightarrow$}}1 {¬}{{$\neg$}}1}
 \title{An editor written in Lean}
 \author{LeanEdit project}
-\date{30 November 2026}
+\date{16 December 2026}
 \begin{document}
 \thispagestyle{empty}
 {\small\sffamily\color{teal!65!black} PRODUCTIVITY TOOLS\par}
@@ -44,11 +44,11 @@
 \vspace{7pt}
 {\large User guide, test catalogue and first formal proofs\par}
 \vspace{5pt}
-LeanEdit 1.3.0 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 30 November 2026
+LeanEdit 0.7 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 16 December 2026
 \vspace{8pt}\hrule\vspace{8pt}
-\note{\textbf{Current status.} LeanEdit 1.3.0 adds Local mode (on at startup),
+\note{\textbf{Current status.} LeanEdit 0.7 (formerly numbered 1.3.0) has Local mode (on at startup),
 lossless-save checks, private clipboard routing, settings-only preferences and file-write gates.
-There are \textbf{162 native test assertions}, \textbf{9 build-guard tests}, and
+There are \textbf{160 native test assertions}, \textbf{9 build-guard tests}, and
 \textbf{92 checked Lean theorems}. These are selected component proofs, not a
 whole-app crash-freedom or machine-wide confidentiality theorem. Desktop GUI
 validation remains unavailable in this restricted session.}
@@ -91,8 +91,7 @@ process also counts; the builder now checks for it before replacing the bundle.
 \end{enumerate}
 
 Each document has its own window. The status line shows the cursor's line and
-column, insert/overtype/recording mode, UTF-8 encoding, line breaks (LF, CRLF or
-CR) and file path. Split panes
+column, insert/overtype/recording mode, UTF-8 encoding and file path. Split panes
 are two views of the \emph{same} document; edits and undo history are shared.
 
 \textbf{Window activation and switching (1.1.0).} Clicking the editor body now
@@ -116,7 +115,7 @@ window visually; one early short-lived run remained unexplained.
 The actual startup code fix was \code{LEAN_MAIN_USE_THREAD=0} in 1.0.1. Later
 Wish-console and startup-script changes remain in place but are not credited
 with correcting the stale-process problem. For a new test, use
-\code{open -n} with the app path. Version 1.3.0 creates no startup log. If necessary, inspect the current PID with
+\code{open -n} with the app path. Version 0.7 creates no startup log. If necessary, inspect the current PID with
 \code{lsappinfo list} and \code{sample <pid> 1}; compare its launch time and
 version with the bundle. Never terminate the historical PID without checking
 which process currently owns it. Save documents before quitting healthy instances.
@@ -133,15 +132,15 @@ The source is in \path{SRC/}; the Tcl/Tk runtime dependency is in
 \path{vendor/tcltk-9.0.4/}, independent of generated apps. Run the following
 from the workspace root:
 \begin{verbatim}
-python3 rebuild.py
+python3 SRC/BUILD/rebuild.py
 \end{verbatim}
-This compiles Lean to C and a native application, runs 162 native tests and
+This compiles Lean to C and a native application, runs 160 native tests and
 nine build-guard tests, checks 92 universal theorems and their axioms, and
 compiles both this manual and the conversation record. The normal output is
 \path{dist/LeanEdit.app} with an adjacent ZIP and launchers. Build prerequisites
 and override options are listed in \path{README.md}.
 
-When process inspection is unavailable, use \code{python3 rebuild.py --stage-only}.
+When process inspection is unavailable, use \code{python3 SRC/BUILD/rebuild.py --stage-only}.
 This creates a separate release folder under \path{dist/}. The November 17 cleanup
 rebuilt from source this way and moved the fresh release into the previously
 absent normal output paths. The signature and all native checks pass; desktop
@@ -180,8 +179,8 @@ or a running shell command.\\
 Window & Split Pane; Close Pane; Next Document; Previous Document; a live list
 of all open documents. Choosing a document restores and activates its window.
 Closing a pane keeps the document. Closing a document can prompt to save.\\
-Help & Keyboard Shortcuts lists the installed bindings with the menus' names. About
-reports the app and toolchain versions, the license, and the source and store links.\\
+Help & Keyboard Shortcuts lists the installed bindings. About reports the app
+and toolchain versions.\\
 \bottomrule
 \end{longtable}
 
@@ -256,10 +255,8 @@ the previous file is preserved. A successful Save records the decoded format
 metadata, so reopening restores the complete saved document record.
 
 The editor polls named files for external changes and offers to reload them.
-The question waits until typing pauses for two seconds, and \key{No} is its
-default button, so keys typed at that moment do not answer it.
 Saving checks the destination bytes against the expected saved bytes, asks before
-overwriting a conflict (naming the file and offering Overwrite, Save As and Cancel), stages the new data beside the destination, then renames
+overwriting a conflict, stages the new data beside the destination, then renames
 it over the destination. This is not a lock against another writer: a file can
 change after the comparison and before the rename. Symlink targets and ordinary
 permission bits are covered by integration tests, not by the current proofs.
@@ -352,9 +349,7 @@ Local-mode clipboard/selection routes, settings-only preference gates, lossy-sav
 directories and FIFOs, bounded shell output, and the Tcl mutation/undo policy.
 Four assertions check the print preview page: long lines wrap, a leading blank line stays,
 NUL is visible and HTML is escaped.
-Six assertions check the Keyboard Shortcuts names and keys, the status-bar
-line-break name, the conflict question and the About text.
-The current command reports \textbf{162 passed}; baseline IDs remain unchanged.
+The current command reports \textbf{160 passed}; baseline IDs remain unchanged.
 Eight Tcl policy checks use a fake widget boundary in the headless suite; actual
 widgets, the private clipboard, and window/pane limits are exercised by the GUI suite.
 
@@ -524,23 +519,24 @@ so this refactor does not claim a measured reduction in binary size.
 
 \textbf{Primary promises versus supporting statements.} The specification
 layer has two top-level folders: \path{SPECS_FOR_HUMANS/} and
-\path{SECONDARY_SPECS/}. Each contains four category folders:
-\path{Security/}, \path{Privacy/}, \path{Stability/} and \path{Correctness/}.
+\path{SECONDARY_SPECS/}. Each contains three category folders, in the order of the VeriApps Guide:
+\mbox{\texttt{Privacy \& Security/}}, \path{Stability/} and \path{Correctness/}.
 Across these folders,
 18 user-facing specifications have descriptions marked \code{/--PRIMARY SPEC};
 74 supporting contracts use \code{/--SECONDARY SPEC}. Four shared vocabulary
 definitions live under Correctness. The previous 43 human entries are consolidated
 into 14 exact conjunctions plus four distinct original statements. Their 39 component
 contracts move to SECONDARY\_SPECS, retaining their original names and proofs.
-All 78 original proposition bodies are unchanged; the 14 conjunctions bring the
-audit to 92 proofs. This shortens the human catalogue without losing guarantees.
+77 of the 78 original proposition bodies are unchanged; \code{invalid_utf8_rejected}
+was strengthened on 16 December 2026 (Section on decoder primitives). The 14
+conjunctions bring the audit to 92 proofs. This shortens the human catalogue without losing guarantees.
 
 The checker enforces original proposition fingerprints, complete and exact merge
 membership, matching description markers, module reachability and CSV/source
 agreement. The preservation rules are recorded in \path{SRC/LEAN/SPEC/catalogue.json};
 \code{verification.json} records the resulting inventory and evidence.
 
-Security has 2 primary guarantees and 5 supporting contracts; Privacy has 4 and 20;
+Privacy \& Security has 6 primary guarantees and 25 supporting contracts;
 Stability has 3 and 11; Correctness has 9 and 38. For example, the merged navigation
 spec says forward results lie between the effective starting point and the text's
 end, while backward results lie between the beginning and that starting point.
@@ -563,8 +559,9 @@ an existing guarantee. See \path{SRC/LEAN/SPEC/README.md} for the full scope.
 The audit module \code{SRC/LEAN/PROOF/All.lean} imports the grouped proofs,
 which prove the named propositions in \code{SRC/LEAN/SPEC/}. The statements
 import the real application in \code{SRC/LEAN/CODE/LeanEdit.lean}. There are \textbf{92 named universal theorems}: 18 primary guarantees and
-74 supporting contracts. These include all 78 original propositions and 14 new
-conjunctions. Private helper lemmas are excluded from this count. Every previous
+74 supporting contracts. These include all 78 original propositions (one strengthened) and 14 new
+conjunctions. The 11 private helper lemmas are excluded from this count, so a
+certificate that counts every theorem shows 103. Every previous
 theorem was rechecked after these changes.
 
 \Needspace{10\baselineskip}
@@ -669,16 +666,18 @@ takes the original-byte-preserving branch instead.
 \subsubsection*{4. Decoder primitives and absent documents}
 \begin{samepage}
 \begin{lstlisting}
-theorem invalid_utf8_rejected (bytes : ByteArray)
+theorem invalid_utf8_rejected (path : String) (bytes : ByteArray)
     (h : ¬ bytes.IsValidUTF8) :
-    String.fromUTF8? bytes = none := by
-  simp [String.fromUTF8?, h]
+    decodeDocument path (some bytes) =
+      throw (IO.userError "This file is not valid UTF-8. Nothing was changed.")
 \end{lstlisting}
 \end{samepage}
-The source also proves that encoding any Lean string and decoding it with
-\code{String.fromUTF8?} returns that string. These are properties of the exact
-primitive used by the editor; they do not yet lift through the full BOM/newline
-processing pipeline. For every path, \code{absent_document_is_empty} proves that
+This is a property of the editor's own decoder, the one \code{openDocument} uses,
+including its leading-BOM branch: the BOM bytes EF BB BF are themselves valid UTF-8,
+so if the bytes after them were valid the whole file would be too. (Until
+16 December 2026 the statement was only about the library primitive
+\code{String.fromUTF8?}.) The source also proves that encoding any Lean string and
+decoding it with \code{String.fromUTF8?} returns that string. For every path, \code{absent_document_is_empty} proves that
 \code{decodeDocument path none} returns the empty document record with that path.
 It does not prove the operating system accurately reports absence.
 
@@ -825,10 +824,10 @@ root is a convenience symlink, and \path{LeanEdit.pdf} is the rendered result. R
 revision; subsequent work on this document should deliver a newly compiled PDF
 alongside the updated source.
 
-\textbf{Evidence for this edition.} The current native suite reported 162 passes;
+\textbf{Evidence for this edition.} The current native suite reported 160 passes;
 the 61 baseline assertions are catalogued above. The checker accepted 92 named
-universal theorems. The application source digest is:
-{\small\begin{quote}\path{9bd8f2b8d35fbc71025d2b8fa90f73fb2ef99d1956e15d12e8fd1e270259b8e5}\end{quote}}
+universal theorems. The application source digest (SHA-256 of
+\path{SRC/LEAN/CODE/LeanEdit.lean}) is recorded in \path{verification.json}.
 The full audit, proof digest and exact toolchain version are in
 \code{verification.json}. These records bind this proof run to its
 source; a later source change requires another check.

@@ -1,12 +1,14 @@
-# How LeanEdit is built for a release. VeriLib reads this file from the tagged commit,
-# builds the app on its own machines and signs the result; VeriApps lists the download.
+# How LeanEdit is built for a VeriApps release. VeriLib reads this file from the released
+# commit, builds the app on its own machines and signs the result; VeriApps lists the download.
 #
 # It says WHAT is needed, never where to get it: VeriLib fetches every input from its own
 # pinned list (Debian snapshot, Lean release, [[source]] archives by sha256) and checks each
-# hash. The repository and commit come from the release request (the tagged commit),
-# so neither is written here.
+# hash. The repository and commit come from the release request, so neither is written here.
 #
-# How VeriLib runs it:
+# Three builds: Linux x86_64 ([app] and [build] below), macOS on Apple silicon
+# ([platform.macos-arm64]) and Windows x86_64 ([platform.windows-x86_64]).
+#
+# How VeriLib runs the Linux build:
 #   - Builder image: Debian 12 from a pinned snapshot, plus [build].system_packages, plus the
 #     Lean toolchain [app].lean_toolchain unpacked at /opt/lean.
 #   - Each [[source]] is placed in /deps/<name>; the app (git archive of the commit) in /src.
@@ -16,7 +18,7 @@
 
 [app]
 slug = "leanedit"
-lean_toolchain = "leanprover/lean4:v4.35.0-rc3"   # must match SRC/LEAN/lean-toolchain
+lean_toolchain = "leanprover/lean4:v4.35.0-rc3"   # must match lean-toolchain (and its copy SRC/LEAN/lean-toolchain)
 platform = "linux/amd64"
 output = "LeanEdit-linux-x86_64.tar.gz"
 reproducible = true
@@ -42,28 +44,26 @@ steps = [
 ]
 
 # The Lean code the certificate is about: the Lake project in SRC/LEAN. CODE is the
-# implementation (the only module compiled into the app), SPEC the statements (user
-# promises in SPECS_FOR_HUMANS, supporting facts in SECONDARY_SPECS, each split into
-# Security, Privacy, Stability and Correctness; SPEC.All imports them all), PROOF the proofs.
+# implementation (the only module compiled into the app), SPEC the statements (SPEC.All
+# imports them all; SPEC/Challenge.lean states the claims VeriApps certifies), PROOF the proofs.
 [lean]
 src_dir = "SRC/LEAN"
 modules = ["CODE.LeanEdit", "SPEC.All", "PROOF.All", "PROOF.Counterexamples"]
 exe_root = "CODE.LeanEdit"
 
-# macOS on Apple silicon. Not the Debian image: VeriLib runs it on a macOS builder with the
-# Xcode Command Line Tools and the Lean toolchain installed with elan (LEAN_TOOLCHAIN points
-# at it). Otherwise as above: [[source]] archives of this platform in /deps/<name>, the app
-# in /src, steps in /src, offline, non-root, TZ=UTC, SOURCE_DATE_EPOCH = the commit's time,
-# only /out/<output> kept, run twice, outputs must match. (/deps and /out are VeriLib's
-# directories; on macOS they can be any path, e.g. via /etc/synthetic.conf.)
-# The script builds Tcl/Tk 9.0.4 (Aqua) and static GMP/libuv for macOS 14 from the sources
-# below, checks the proofs like the Linux build, builds LeanEdit.app (native self-test),
-# signs it ad hoc and packs a deterministic ZIP.
+# macOS on Apple silicon. VeriLib runs it on a macOS builder with the Xcode Command Line
+# Tools and the Lean toolchain installed with elan (LEAN_TOOLCHAIN points at it): the
+# [[source]] archives in /deps/<name>, the app (git archive of the commit) in /src, the steps
+# in /src, offline, non-root, TZ=UTC, SOURCE_DATE_EPOCH = the commit's time; only
+# /out/<output> is kept; it runs twice and the outputs must match.
+# SRC/BUILD/release_macos.sh builds Tcl/Tk 9.0.4 (Aqua) and static GMP/libuv for macOS 14
+# from the sources below, checks the specifications and proofs against verification.json,
+# builds LeanEdit.app with SRC/BUILD/build.py (native self-test), signs it ad hoc and packs
+# a deterministic ZIP. VeriLib then signs it with its Developer ID and has Apple notarize it.
 [platform.macos-arm64]
 platform = "darwin/arm64"
-os = "macOS 15 on Apple silicon"            # built and reproduced on 15.8.3 (24H241), mac-m4
+os = "macOS 15 on Apple silicon"
 minimum_macos = "14.0"                      # MACOSX_DEPLOYMENT_TARGET of everything built
-xcode_clt = "26.3"                          # CLTools_Executables 26.3.0.0.1.1769666919: Apple clang 17.0.0 (clang-1700.6.4.2), ld-1230.1, SDK 26.2
 lean_toolchain = "leanprover/lean4:v4.35.0-rc3"
 tools = ["/usr/bin/clang", "/usr/bin/make", "/usr/bin/python3", "/usr/bin/codesign", "/usr/bin/install_name_tool", "/usr/bin/strip", "/usr/bin/ditto"]
 sources = ["tcl", "tk", "gmp", "libuv"]
@@ -101,34 +101,25 @@ file = "libuv-v1.53.0-dist.tar.gz"
 sha256 = "21425fa398be98b51181a1885df31428092d5435c4373a396351e427322e5f1b"
 platforms = ["macos-arm64"]
 
-# ---------------------------------------------------------------------------
-# Windows x86_64. Everything above is the Linux recipe and is not used here.
-#
-# How it runs:
-#   - Builder: a Windows x86_64 machine (Windows Server 2022 or Windows 10 1903+), with only
-#     what Windows itself ships: PowerShell 5.1, tar.exe (bsdtar) and robocopy.
-#   - Every file listed in [[platform.windows-x86_64.source]] and the tcl/tk [[source]] archives
-#     above are placed in C:\deps; the app (git archive of the commit) in C:\src.
-#   - The command runs in C:\src, offline, with SOURCE_DATE_EPOCH = the commit's time. It checks
-#     every input's sha256, unpacks MSYS2 and installs the pinned CLANG64 toolchain from the local
-#     package files, builds Tcl/Tk 9.0.4 from source, checks the proofs and compares the
-#     regenerated record with verification.json, builds and self-tests
-#     LeanEdit.exe, and packs the zip (sorted names, fixed timestamps, no PE timestamps).
-#   - Only C:\out\<output> is kept. The build runs twice in the same work_dir; the outputs must
-#     match byte for byte.
+# Windows x86_64. VeriLib runs it on a Windows builder with only what Windows itself ships
+# (PowerShell 5.1, tar.exe, robocopy): the files listed here and the tcl/tk [[source]]
+# archives above in {deps}, the app (git archive of the commit) in the current folder, the
+# step offline with SOURCE_DATE_EPOCH = the commit's time; only {out}\<output> is kept; it
+# runs twice and the outputs must match.
+# SRC/BUILD/release_windows.ps1 checks every input's sha256, unpacks MSYS2 and installs the
+# pinned CLANG64 toolchain from the local package files, builds Tcl/Tk 9.0.4 from source
+# (build_tcltk_windows.sh), checks the specifications and proofs against verification.json,
+# builds LeanEdit.exe with SRC/BUILD/build.py (native self-test) and packs a deterministic
+# ZIP. The zip is not signed with an Authenticode certificate.
 [platform.windows-x86_64]
 platform = "windows/amd64"
-os = "Windows Server 2022 x86_64 (Windows 10 1903+ works)"
+os = "Windows Server 2022 x86_64 (Windows 10 1903 or later)"
 lean_toolchain = "leanprover/lean4:v4.35.0-rc3"   # the Windows release: lean-4.35.0-rc3-windows.zip
-toolchain = "MSYS2 base 20261120 + CLANG64 clang/lld 23.1.6, MinGW-w64 14.0.0.r757 (UCRT), make 4.4.1"
-requires = ["powershell 5.1", "tar.exe", "robocopy"]
-work_dir = 'C:\elb'           # Tcl records its install prefix in tcl90.dll; keep it fixed
-sources = ["tcl", "tk"]       # the [[source]] archives above, plus the files below
-# {deps} and {out} are the build machine's input and output folders; the work folder is fixed
-# because Tcl records its install path in tcl90.dll (like /build on Linux).
-steps = ['powershell -NoProfile -ExecutionPolicy Bypass -File SRC\BUILD\release_windows.ps1 -Deps "{deps}" -Out "{out}" -Work C:\elb']
+sources = ["tcl", "tk"]                             # the [[source]] archives above, plus the files below
 output = "LeanEdit-windows-x86_64.zip"
 reproducible = true
+# -Work is a short scratch folder (emptied first); the zip does not depend on it.
+steps = ['powershell -NoProfile -ExecutionPolicy Bypass -File SRC\BUILD\release_windows.ps1 -Deps "{deps}" -Out "{out}" -Work C:\elb']
 
 [[platform.windows-x86_64.source]]
 name = "lean"

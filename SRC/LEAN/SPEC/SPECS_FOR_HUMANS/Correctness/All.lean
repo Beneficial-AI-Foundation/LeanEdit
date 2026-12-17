@@ -1,5 +1,0 @@
-import SPEC.SPECS_FOR_HUMANS.Correctness.Editing
-import SPEC.SPECS_FOR_HUMANS.Correctness.Encoding
-import SPEC.SPECS_FOR_HUMANS.Correctness.FileIntegrity
-import SPEC.SPECS_FOR_HUMANS.Correctness.Navigation
-import SPEC.SPECS_FOR_HUMANS.Correctness.SaveSafety

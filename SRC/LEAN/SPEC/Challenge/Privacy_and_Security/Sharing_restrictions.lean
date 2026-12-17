@@ -1,4 +1,4 @@
-import Challenge.Definitions.SPECS_FOR_HUMANS.Security.ExportPolicy
+import Challenge.Definitions.PRIMARY_SPECS.Privacy_and_Security.ExportPolicy
 
 namespace LeanEditProofs
 
