@@ -106,4 +106,15 @@ def preferences_payload_valid : Prop :=
   ∀ (bytes : ByteArray), preferencesPayloadAllowed bytes = true →
     ∃ p, decodePreferences bytes = .ok p ∧ bytes = encodePreferences p
 
+/--SECONDARY SPEC
+Enabled preference storage resolves its destination, prepares the Linux directory, and writes the encoded settings.
+-/
+def store_preferences_on : Prop :=
+∀ (p : Preferences),
+    storePreferences true p = (do
+      let path ← preferencesPath
+      if !onMac && !onWindows then
+        if let some folder := (System.FilePath.mk path).parent then IO.FS.createDirAll folder
+      writeFileFor .preferences false true path (encodePreferences p))
+
 end LeanEditSpec

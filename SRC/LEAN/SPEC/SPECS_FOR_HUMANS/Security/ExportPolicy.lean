@@ -11,18 +11,16 @@ do not prove absence of all inbound or outbound network activity.
 namespace LeanEditSpec
 
 /--PRIMARY SPEC
-With Local mode on (the setting for limiting sharing), Shell (running typed
-instructions) and Print each report an error before their command or printing action
-runs.
+With Local mode on, requests through the editor's Shell and Print entry points return
+an error before the supplied command or printing action runs.
 -/
 def local_shell_and_print_rejected : Prop :=
   local_shell_rejected ∧
   local_print_rejected
 
 /--PRIMARY SPEC
-With Local mode on (the setting for limiting sharing), the file check rejects storage
-whose supplied information marks it as non-local, such as a network drive. Native code
-must supply accurate information; this is not a proof of complete network isolation.
+With Local mode on, the file check rejects volumes marked non-local by the supplied
+native metadata, such as a network drive. The check relies on that metadata.
 -/
 def remote_file_rejected : Prop :=
   ∀ (regular : Bool) (size : Nat),

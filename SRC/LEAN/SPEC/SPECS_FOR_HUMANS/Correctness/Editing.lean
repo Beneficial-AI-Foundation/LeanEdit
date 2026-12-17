@@ -10,12 +10,13 @@ These specifications protect text during indentation transformations. They conce
 namespace LeanEditSpec
 
 /--PRIMARY SPEC
-Adding the same positive number of spaces to the start of every line, then removing
-them, restores the entire original text, including blank lines and line breaks at the
-end. Adding zero spaces changes nothing.
+Positive indentation adds the requested number of spaces to every line, including
+empty lines and the empty line after a trailing line break. Removing that indentation
+restores the original text. Zero indentation leaves the text unchanged.
 -/
 def indentation_preserves_text : Prop :=
   indent_roundtrip ∧
-  indent_zero
+  indent_zero ∧
+  indent_text_positive
 
 end LeanEditSpec

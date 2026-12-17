@@ -83,8 +83,13 @@ theorem preferences_persistence_control : LeanEditSpec.preferences_persistence_c
   unfold LeanEditSpec.preferences_persistence_control
   exact ⟨preferences_default_on, actual_preferences_off_no_write, disabled_preferences_write_rejected⟩
 
+theorem store_preferences_on : LeanEditSpec.store_preferences_on := by
+  intro p
+  rfl
+
 theorem preferences_content_and_location : LeanEditSpec.preferences_content_and_location := by
   unfold LeanEditSpec.preferences_content_and_location
-  exact ⟨preferences_payload_only, preferences_path_fixed, preferences_payload_valid⟩
+  exact ⟨preferences_payload_only, preferences_path_fixed,
+    preferences_payload_valid, store_preferences_on⟩
 
 end LeanEditProofs

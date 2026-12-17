@@ -73,12 +73,22 @@ theorem bounded_append_size : LeanEditSpec.bounded_append_size := by
   rw [bounded_append_content limit buffer out chunk h, ByteArray.size_append] at bound
   exact bound
 
+theorem file_allowed_iff : LeanEditSpec.file_allowed_iff := by
+  intro localOnly volumeLocal regular size
+  simp [fileAllowed, admitted, and_assoc]
+
 theorem file_admission_safety : LeanEditSpec.file_admission_safety := by
   unfold LeanEditSpec.file_admission_safety
-  exact ⟨oversized_file_rejected, special_file_rejected⟩
+  exact ⟨oversized_file_rejected, special_file_rejected, file_allowed_iff⟩
+
+theorem bounded_append_succeeds_iff : LeanEditSpec.bounded_append_succeeds_iff := by
+  intro limit buffer chunk
+  unfold appendBounded
+  split <;> simp_all
 
 theorem bounded_shell_output : LeanEditSpec.bounded_shell_output := by
   unfold LeanEditSpec.bounded_shell_output
-  exact ⟨bounded_append_rejects, bounded_append_content, bounded_append_size⟩
+  exact ⟨bounded_append_rejects, bounded_append_content,
+    bounded_append_size, bounded_append_succeeds_iff⟩
 
 end LeanEditProofs

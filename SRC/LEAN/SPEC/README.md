@@ -6,12 +6,12 @@ The canonical directory is `SRC/LEAN/SPEC/` (singular). Its top-level folders ar
 | Category | Existing guarantees | Primary | Secondary |
 | --- | --- | ---: | ---: |
 | [Security](SPECS_FOR_HUMANS/Security/) | Local-mode rejection of Shell, Print and remote-volume file access; supporting export gates. | 2 | 5 |
-| [Privacy](SPECS_FOR_HUMANS/Privacy/) | Private clipboard routes, explicit-save authorization, and settings-only preference writes. | 4 | 20 |
-| [Stability](SPECS_FOR_HUMANS/Stability/) | Resource admission limits, regular-file checks and bounded shell-output accumulation. | 3 | 11 |
-| [Correctness](SPECS_FOR_HUMANS/Correctness/) | Exact save/reload, conflict handling, encoding, editing and navigation. | 9 | 38 |
+| [Privacy](SPECS_FOR_HUMANS/Privacy/) | Private clipboard routes, explicit-save authorization, and settings-only preference writes. | 4 | 22 |
+| [Stability](SPECS_FOR_HUMANS/Stability/) | Resource admission limits, regular-file checks and bounded shell-output accumulation. | 3 | 13 |
+| [Correctness](SPECS_FOR_HUMANS/Correctness/) | Exact save/reload, conflict handling, encoding, editing and navigation. | 9 | 44 |
 
 `SPECS_FOR_HUMANS/` contains **18 user-facing guarantees**;
-`SECONDARY_SPECS/` contains **74 supporting contracts**. Their descriptions begin with
+`SECONDARY_SPECS/` contains **84 supporting contracts**. Their descriptions begin with
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC`, respectively. The CSV
 [`specs.csv`](../../../specs.csv) lists each primary guarantee
 once, alongside its Lean name, with higher-level guarantees first within each topic.
@@ -19,36 +19,28 @@ Four shared vocabulary definitions live in
 [SECONDARY_SPECS/Correctness/Definitions.lean](SECONDARY_SPECS/Correctness/Definitions.lean)
 and are not counted as specification/proof pairs.
 
-## Consolidation without lost guarantees
+## Contract preservation and certificate review
 
-The former 43 primary statements are now presented as 18 guarantees: 14 merged
-propositions and four distinct statements that remain separate. Each merge is an
-**exact conjunction** of its component contracts, so all components must hold.
-The 39 merged components now live under `SECONDARY_SPECS/`; their original names,
-proposition bodies and proofs are preserved. Together with the 35 pre-existing
-supporting contracts, they make 74 internal contracts. All **78 original proposition
-bodies remain unchanged**, and the 14 conjunctions bring the audit to **92 proofs**.
-This reduces repetition in the human catalogue, not the guarantees established.
+The 18 primary guarantees comprise 15 exact conjunctions and three standalone
+statements. All 78 original proposition bodies are preserved. The
+[certificate and specification review](../../DOC/certificate-spec-comparison.tex)
+added nine supporting contracts, for a total of 102 specification/proof pairs.
 
-The merges cover indentation, edited-file formatting, successful save/reload,
-unchanged-document recovery, word navigation, save rejection and admission,
-private clipboard operations, file-write permissions, preference persistence,
-settings content/location, Shell/Print rejection, file admission and shell-output
-bounds. Invalid text, an absent input file, remote-volume rejection and the generic
-resource gate remain distinct promises.
+| Review item | Checked change |
+| --- | --- |
+| C1 | Save preparation succeeds exactly for the encoder output that decodes to the requested text. For a decoded document without edits it returns the exact original bytes and document. |
+| C2 | The document decoder succeeds exactly when the bytes after one optional leading UTF-8 BOM are valid. The standard-library rejection theorem supports this guarantee. |
+| C3 | Positive indentation prefixes every split line, including trailing empty lines. The edited-file description states when the encoder prepends a BOM. |
+| C5 | A start beyond the text gives the same word-navigation result as starting at the end. |
+| P1 | The Tcl-facing private clipboard append checks the combined UTF-8 size before updating the in-process buffer. |
+| P2 | Enabled preference storage resolves the platform path, prepares its parent directory on Linux, and writes the encoded settings. |
+| S1 | File admission is equivalent to the regular-file, volume and size checks on the supplied metadata. |
+| S2 | A bounded append succeeds exactly when the combined byte count is within that buffer's limit. Shell uses separate 1 MiB buffers for stdout and stderr. |
 
-For example, `word_navigation_safety` combines all three original position bounds.
-Forward results lie between the effective starting point and the end; backward
-results lie between the beginning and that starting point. Endpoints are included,
-and a start beyond the text is treated as its end. This is not a guarantee of
-linguistic word recognition or every GUI cursor behavior.
-
-[`catalogue.json`](catalogue.json) records the original proposition fingerprints
-and exact merge membership. The checker rejects changed or missing original
-contracts, omitted merge components, duplicated coverage, and stale CSV descriptions
-or names. Fingerprints exclude comments and whitespace; they protect proposition
-bodies, not English wording. English was separately reviewed against the actual
-quantifiers, conditions and conclusions, including supplied permissions and metadata.
+[`catalogue.json`](catalogue.json) records original and additional proposition
+fingerprints and exact merge membership. The checker rejects changed or missing
+contract bodies, omitted or duplicated merge components, and stale CSV descriptions
+or names. The VeriApps Challenge under `Challenge/` retains its published statements.
 
 Proof code stays in `../PROOF/`; CODE imports neither SPEC nor PROOF, and SPEC
 imports no project proofs. Each audience folder and each category within it has an
@@ -80,8 +72,12 @@ payload with no document, clipboard, search or path fields.
 
 The current UI calls its export restriction **Local mode**. Preference persistence
 has a separate **Save preference file** switch, ON by default. Changing that switch
-from ON to OFF stores OFF once using the previous ON authorization, then suppresses
-later preference writes. Local mode alone does not turn preference persistence off.
+from ON to OFF attempts to store OFF using the previous ON authorization. The
+current session switches OFF even if that write fails. Subsequent attempts with
+OFF skip path lookup and file writes. Local mode has its own independent switch.
+The preference path is `~/Library/Preferences/local.productivity.LeanEdit.preferences`
+on macOS, `~/.config/leanedit.preferences` on Linux, and `%APPDATA%\LeanEdit.preferences`
+on Windows.
 Thus a single "Privacy mode" that also suppresses all preference writes is a
 requested policy, not an already-proved behavior. Atomic document saves use a
 temporary file beside the destination. Native IO and the complete program's
@@ -130,4 +126,4 @@ run with `python3 SRC/BUILD/check_proofs.py`. It builds CODE, SPEC and PROOF on 
 fresh import path, enforces the four categories and description markers, checks
 that all modules are reachable, checks preserved contracts and merge coverage, and audits every matching theorem's axioms.
 `verification.json` records category and primary/secondary counts, the inventory,
-and source fingerprints. Runtime behavior is unchanged by this specification consolidation.
+and source fingerprints.

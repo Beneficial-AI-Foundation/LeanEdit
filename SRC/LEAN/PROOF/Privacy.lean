@@ -78,9 +78,14 @@ theorem tcl_private_clipboard_clear : LeanEditSpec.tcl_private_clipboard_clear :
   intro unused
   rfl
 
+theorem tcl_private_clipboard_append : LeanEditSpec.tcl_private_clipboard_append := by
+  intro value
+  rfl
+
 theorem local_clipboard_isolation : LeanEditSpec.local_clipboard_isolation := by
   unfold LeanEditSpec.local_clipboard_isolation
-  exact ⟨local_clipboard_read, local_clipboard_write, local_copy_private, local_cut_private⟩
+  exact ⟨local_clipboard_read, local_clipboard_write, local_copy_private,
+    local_cut_private, tcl_private_clipboard_append⟩
 
 theorem local_shell_and_print_rejected : LeanEditSpec.local_shell_and_print_rejected := by
   unfold LeanEditSpec.local_shell_and_print_rejected

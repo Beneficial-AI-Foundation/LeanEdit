@@ -1,14 +1,16 @@
 {
   "toolchain": "Lean (version 4.35.0-rc3, commit 470d5ce1400764999581fd26d5d72b00d990b0f4, Release)",
-  "specification_count": 92,
-  "theorem_count": 92,
+  "specification_count": 102,
+  "theorem_count": 102,
   "primary_specification_count": 18,
-  "secondary_specification_count": 74,
+  "secondary_specification_count": 84,
   "preserved_original_specification_count": 78,
+  "additional_specification_count": 9,
   "merged_primary_specifications": {
     "indentation_preserves_text": [
       "indent_roundtrip",
-      "indent_zero"
+      "indent_zero",
+      "indent_text_positive"
     ],
     "edited_file_format": [
       "changed_bom_encoding",
@@ -17,16 +19,19 @@
     ],
     "save_and_reload_preserves_document": [
       "successful_save_certificate",
-      "saved_file_unchanged_reload"
+      "saved_file_unchanged_reload",
+      "prepare_save_ok_iff"
     ],
     "unedited_document_roundtrip": [
       "loaded_unchanged_bytes",
-      "unchanged_reload_io"
+      "unchanged_reload_io",
+      "unedited_prepare_exact"
     ],
     "word_navigation_safety": [
       "word_navigation_bounded",
       "word_forward_bounds",
-      "word_backward_bounds"
+      "word_backward_bounds",
+      "word_navigation_clamps"
     ],
     "save_conflict_protection": [
       "rejected_save_is_error",
@@ -43,7 +48,8 @@
       "local_clipboard_read",
       "local_clipboard_write",
       "local_copy_private",
-      "local_cut_private"
+      "local_cut_private",
+      "tcl_private_clipboard_append"
     ],
     "authorized_file_writes_only": [
       "write_permission_classification",
@@ -58,7 +64,8 @@
     "preferences_content_and_location": [
       "preferences_payload_only",
       "preferences_path_fixed",
-      "preferences_payload_valid"
+      "preferences_payload_valid",
+      "store_preferences_on"
     ],
     "local_shell_and_print_rejected": [
       "local_shell_rejected",
@@ -66,12 +73,18 @@
     ],
     "file_admission_safety": [
       "oversized_file_rejected",
-      "special_file_rejected"
+      "special_file_rejected",
+      "file_allowed_iff"
     ],
     "bounded_shell_output": [
       "bounded_append_rejects",
       "bounded_append_content",
-      "bounded_append_size"
+      "bounded_append_size",
+      "bounded_append_succeeds_iff"
+    ],
+    "document_utf8_decoding": [
+      "document_utf8_validity",
+      "invalid_utf8_rejected"
     ]
   },
   "category_counts": {
@@ -81,15 +94,15 @@
     },
     "Privacy": {
       "primary": 4,
-      "secondary": 20
+      "secondary": 22
     },
     "Stability": {
       "primary": 3,
-      "secondary": 11
+      "secondary": 13
     },
     "Correctness": {
       "primary": 9,
-      "secondary": 38
+      "secondary": 44
     }
   },
   "theorems": [
@@ -104,6 +117,7 @@
     "bounded_append_content",
     "bounded_append_rejects",
     "bounded_append_size",
+    "bounded_append_succeeds_iff",
     "bounded_shell_output",
     "budget_accepts",
     "budget_rejects_without_effects",
@@ -116,12 +130,16 @@
     "decoded_document_path",
     "deleted_file_conflicts",
     "disabled_preferences_write_rejected",
+    "document_utf8_decoding",
+    "document_utf8_validity",
     "edited_file_format",
     "explicit_overwrite_allowed",
     "file_admission_safety",
+    "file_allowed_iff",
     "indent_line_roundtrip",
     "indent_line_zero",
     "indent_roundtrip",
+    "indent_text_positive",
     "indent_zero",
     "indentation_preserves_text",
     "invalid_utf8_rejected",
@@ -151,6 +169,7 @@
     "preferences_payload_only",
     "preferences_payload_valid",
     "preferences_persistence_control",
+    "prepare_save_ok_iff",
     "prepared_save_preserves_text",
     "prepared_save_reloads",
     "prepared_save_remembers_bytes",
@@ -168,8 +187,10 @@
     "slice_no_growth",
     "slice_reversed_empty",
     "special_file_rejected",
+    "store_preferences_on",
     "successful_decode_io",
     "successful_save_certificate",
+    "tcl_private_clipboard_append",
     "tcl_private_clipboard_clear",
     "tcl_private_clipboard_read",
     "unchanged_bytes",
@@ -177,12 +198,14 @@
     "unchanged_reload_io",
     "unchanged_without_original",
     "unedited_document_roundtrip",
+    "unedited_prepare_exact",
     "unrequested_document_write_rejected",
     "unrestricted_export",
     "utf8_roundtrip",
     "word_backward_bounds",
     "word_forward_bounds",
     "word_navigation_bounded",
+    "word_navigation_clamps",
     "word_navigation_safety",
     "write_permission_classification"
   ],
@@ -198,7 +221,7 @@
     "primary and secondary descriptions match their folders",
     "every specification belongs to one of the four categories",
     "all project modules are reachable from the audit roots",
-    "all original contract bodies are preserved",
+    "all original and additional contract bodies match their fingerprints",
     "merged primary guarantees are exact conjunctions of their components",
     "the local CSV, when present, matches every primary guarantee"
   ],
@@ -222,6 +245,12 @@
       "kind": "secondary"
     },
     "indent_zero": {
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Editing",
+      "proof": "PROOF.Editing",
+      "category": "Correctness",
+      "kind": "secondary"
+    },
+    "indent_text_positive": {
       "statement": "SPEC.SECONDARY_SPECS.Correctness.Editing",
       "proof": "PROOF.Editing",
       "category": "Correctness",
@@ -341,6 +370,30 @@
       "category": "Correctness",
       "kind": "secondary"
     },
+    "prepare_save_ok_iff": {
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "category": "Correctness",
+      "kind": "secondary"
+    },
+    "unedited_prepare_exact": {
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "category": "Correctness",
+      "kind": "secondary"
+    },
+    "invalid_utf8_rejected": {
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "category": "Correctness",
+      "kind": "secondary"
+    },
+    "document_utf8_validity": {
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.FileIntegrity",
+      "proof": "PROOF.FileIntegrity",
+      "category": "Correctness",
+      "kind": "secondary"
+    },
     "slice_length": {
       "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
@@ -378,6 +431,12 @@
       "kind": "secondary"
     },
     "word_backward_bounds": {
+      "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
+      "proof": "PROOF.Navigation",
+      "category": "Correctness",
+      "kind": "secondary"
+    },
+    "word_navigation_clamps": {
       "statement": "SPEC.SECONDARY_SPECS.Correctness.Navigation",
       "proof": "PROOF.Navigation",
       "category": "Correctness",
@@ -473,6 +532,12 @@
       "category": "Privacy",
       "kind": "secondary"
     },
+    "tcl_private_clipboard_append": {
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.Clipboard",
+      "proof": "PROOF.Privacy",
+      "category": "Privacy",
+      "kind": "secondary"
+    },
     "native_write_policy_connection": {
       "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
@@ -546,6 +611,12 @@
       "kind": "secondary"
     },
     "preferences_payload_valid": {
+      "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
+      "proof": "PROOF.FilePrivacy",
+      "category": "Privacy",
+      "kind": "secondary"
+    },
+    "store_preferences_on": {
       "statement": "SPEC.SECONDARY_SPECS.Privacy.FilePrivacy",
       "proof": "PROOF.FilePrivacy",
       "category": "Privacy",
@@ -647,6 +718,18 @@
       "category": "Stability",
       "kind": "secondary"
     },
+    "file_allowed_iff": {
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
+      "proof": "PROOF.Resources",
+      "category": "Stability",
+      "kind": "secondary"
+    },
+    "bounded_append_succeeds_iff": {
+      "statement": "SPEC.SECONDARY_SPECS.Stability.Resources",
+      "proof": "PROOF.Resources",
+      "category": "Stability",
+      "kind": "secondary"
+    },
     "indentation_preserves_text": {
       "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.Editing",
       "proof": "PROOF.Editing",
@@ -671,7 +754,7 @@
       "category": "Correctness",
       "kind": "primary"
     },
-    "invalid_utf8_rejected": {
+    "document_utf8_decoding": {
       "statement": "SPEC.SPECS_FOR_HUMANS.Correctness.FileIntegrity",
       "proof": "PROOF.FileIntegrity",
       "category": "Correctness",
@@ -757,49 +840,49 @@
     }
   },
   "sha256": {
-    "SRC/BUILD/check_proofs.py": "49e1b2144946642f0ac59359bc1085d1283c5f7cdf75392d974f6f6d4f3de191",
+    "SRC/BUILD/check_proofs.py": "4fb1a22b120ceb933e5a70dd3fced556ccff180d2cfdbb76d0729c863f344a04",
     "SRC/LEAN/CODE/LeanEdit.lean": "9bd8f2b8d35fbc71025d2b8fa90f73fb2ef99d1956e15d12e8fd1e270259b8e5",
-    "SRC/LEAN/PROOF/All.lean": "3c88c9bd58129ed420ad7a97b4764144de34a9bc69ad19c5b842b76afa4cb5b2",
+    "SRC/LEAN/PROOF/All.lean": "754541c50d8c24321102e5345d10014719e87e8c4e473f8e9294f22a1f763b5b",
     "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
-    "SRC/LEAN/PROOF/Editing.lean": "fde711c30764a4a1613861f1c6c4df7d0a60be9602a4b4f0df94a980b76f90db",
+    "SRC/LEAN/PROOF/Editing.lean": "240a97833041fb6c2bdd2365e253cf636246e072dc92f0e3cd353dc9eadbaf12",
     "SRC/LEAN/PROOF/Encoding.lean": "f98153b713405060fc83e9f6431389996c297990e528e5fa1b114793b570a930",
-    "SRC/LEAN/PROOF/FileIntegrity.lean": "635a5e95d0cfc59eee205816fad440efe66ef9b31ae58ddd5eca71d6cc73c6fc",
-    "SRC/LEAN/PROOF/FilePrivacy.lean": "bc75f2da984b166bff5c2af7880f4913b4b3a786df58e7f2b0a4d0a60304ded2",
-    "SRC/LEAN/PROOF/Navigation.lean": "f9511f675b17fc07a26a8c0a1da395fc9323e280e89be7db4fa98ce778db5b75",
-    "SRC/LEAN/PROOF/Privacy.lean": "0bb36e10600a21d9a17b73aa88fc4536af6e1ac5cf6764110cc3c6ab0e84924d",
-    "SRC/LEAN/PROOF/Resources.lean": "1effbab1fbd46a0a08d16d794e98b517138de75b82f96acce95dff74415082e4",
+    "SRC/LEAN/PROOF/FileIntegrity.lean": "e93c9e6f2cb10c20a169f13aa8bccae2f73ad3d1c1c22950ade04f5fd7cc9f77",
+    "SRC/LEAN/PROOF/FilePrivacy.lean": "0ace99ee7874156a8c0c68c69fe74d3997a357f2375c00091a06e57178138a3e",
+    "SRC/LEAN/PROOF/Navigation.lean": "4077f3df5bca91be9976d0b7882fcede92e068fac313c6e05b44e0027e94a11e",
+    "SRC/LEAN/PROOF/Privacy.lean": "de4a5f45906364ef47c90b1b9be9ee111c0909dffd4fa7b3d11fe4bcc6f1012e",
+    "SRC/LEAN/PROOF/Resources.lean": "55f7f22648d1985e9a94886683dbf97a3985ca4d71fba50595fcfef6a426e492",
     "SRC/LEAN/PROOF/SaveSafety.lean": "5413ce8b07622721b16e8e27934eb6ba049f52c012568c00e2ca2de6a4d79540",
     "SRC/LEAN/SPEC/All.lean": "b3b5ae41b8a86bce633ab4f93a2b98cb6c346741f1e57023c54c137f5e16e1c0",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/All.lean": "5e27a9436ba5050d808088d1c892d45ef92f058b589461a75fead66d3cd92489",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/All.lean": "65d85a2fbae2e5a059ead170e91bfa26723a2eb620124ac7777c202413fa31e8",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Definitions.lean": "fdd1f67589c40aaac8dbbafecf0d533afceaced26e24eb9c1b9f0dfc2b464270",
-    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Editing.lean": "1cd8c37cb834d3641a2d88c08dca1681f121cd8fa0cdc8e6036ef49127007d4d",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Editing.lean": "4ee537ad40cda164af9de749630e54625a646a23bf16e758a91480b20eda052a",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Encoding.lean": "d6e81fc6081b019a272ef0d8a247d4295e0e2fa469bb4fd57e486acee6a5b1e0",
-    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/FileIntegrity.lean": "f65a55fbcf04d5c156ae3d1421257fd4172c24b55b2af792bf7560f195f5611c",
-    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Navigation.lean": "c4f2b34cdb8bb5c08666a5fe4ead676818a5fcf8a7ce65aa3e5fe8ac917b51f2",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/FileIntegrity.lean": "5f8c7ad1ae85da9ed30823bcdc46169741d2416c844cba8ecd0194c3c3fca82b",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/Navigation.lean": "673e2b213c0d2340c8499cc6213edfd4397358bdfb46805f26185cebce4e59fc",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/Correctness/SaveSafety.lean": "d5f9bcd4ebbdb1fea7862f524d4729177fb91658f0bb4fe0c1596dbda8e429af",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy/All.lean": "d5fe67422dc3cca5a0aeb0131b894aefc469238268e75aaf9359509c9e9f7e90",
-    "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy/Clipboard.lean": "4f7b07f2517115f65cd6147cde00222fb701213a6caac57f6e3c96ced27a2a97",
-    "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy/FilePrivacy.lean": "42370e0ec84c837b57980169b4da8cb86e35e4843281ffb1548c31d97876fe4a",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy/Clipboard.lean": "6f8be61afff250b7e9878f5bce377b59990666fa6c8af52a1aaa6c9a61e66964",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Privacy/FilePrivacy.lean": "55c5b1b5364ffedd19c8fc126b0895aa74cff9fe2a40e3b9759af23fe4261a68",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/Security/All.lean": "5f6fc937934e106ead4a676ed556738eed7aaf5a7a89367f78d1d58a52a9e985",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/Security/ExportPolicy.lean": "56180b27248c1dfc1db35b3cc55e303dc4eba5fd2b278a61a7d21ff1900b7e2f",
     "SRC/LEAN/SPEC/SECONDARY_SPECS/Stability/All.lean": "3488afd67b08e03d3f160b183cb8e694aed67c702892d2bc11c6ee050b76d448",
-    "SRC/LEAN/SPEC/SECONDARY_SPECS/Stability/Resources.lean": "e17511004acb6db2d101c4c159d0931fc51b540dfb8db73f2329f4299cf1f9a1",
+    "SRC/LEAN/SPEC/SECONDARY_SPECS/Stability/Resources.lean": "9c99fe6544a88212b9f0a6f1abb3f92c7427dec2696a4dec281ed5137e38dc4d",
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/All.lean": "3bef0eccc2f5ff449c4d4a3ed02d434fd74c23415a9836fdd0d4686f4a08664a",
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/All.lean": "9eba6236ad73a21f97181e8730873cf428e34234057758ddb70fb2007eb22b7c",
-    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Editing.lean": "482a7e0174b60adbd7e87fd378a2e1e978946c6ff606ec7e3be412aa4cd3fb3e",
-    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Encoding.lean": "3425e981f4305f2bdc80d67d20b2d1a034a3a9438940c26a0c0399a3b39609dc",
-    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/FileIntegrity.lean": "1025352c02a3927224d0d477cf23f0a6655315a1af8a915cc532f86a1275796b",
-    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Navigation.lean": "1c0fe35953b45a9dc3805f4a824a61e487a761d94624350d9714a3dd6af788ae",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Editing.lean": "a8870841837b22bc5014bc91e1f0afd296d73b2277803fecc1dff757609fa856",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Encoding.lean": "5b53bb2d4cd0e3ada73e9b485cb6fb091121dee815cc35f1d5ff6efbb978bd14",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/FileIntegrity.lean": "090f51ca29bd6faed6fb7745d1aad0ba1be85baa00d9f33891b47447f419a705",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/Navigation.lean": "d3576da6cd31e1a053c675fe42c16497b030b6ba96a0bb405cda449130eb88e3",
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Correctness/SaveSafety.lean": "aff46e52e03372b8127d33c238f117b99648c4cfd4860a6145087fdb49761621",
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy/All.lean": "fc0fc9f9f63e9f65d0f8afc51614649794de145c74efde1495f2cfaa0dc9930f",
-    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy/Clipboard.lean": "c51987fb84f6310239427f706ab57f8f67138ad97e3a5ae095d6dde2a8126615",
-    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy/FilePrivacy.lean": "50c5cb7d4c8b871f0e0b271c8d94a082e05d95e1daa33ac7fe8e62995f1cc724",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy/Clipboard.lean": "1228f4023f8fa991fa54f9d91f35c2ed5717fcc8ad0601cf4663b333cbf20e8e",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy/FilePrivacy.lean": "9863f383121ca85c52dc359a673bae644c724771b972757198f68c1c762ab2e0",
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Security/All.lean": "ce64df1c31f7994b3ea9b9f0e0e2a1a7328de0a0551205b230eef99a082d1def",
-    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Security/ExportPolicy.lean": "540ad0b9c3a36565c0ae10e6d471fcf282b38cd7e37a3162e0e9f2709c4efdae",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Security/ExportPolicy.lean": "3c902416ffb3a1bc853f3bf1296357786452a5272d6b3c8cdf6aab95df72d0a4",
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Stability/All.lean": "a1bdd83f90939de72c4d4fb49d80302aa9f49034bb9aa1de8906d49d5ccccda1",
-    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Stability/Resources.lean": "39c9403b0152593a795978dcb2111b83f2a25e348ce008c1a45aaf617037cade",
-    "SRC/LEAN/SPEC/catalogue.json": "5818e37ff9fbd9dac24e7cc9f62ed54829d38554706e2da31cdcddef7617776b",
+    "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Stability/Resources.lean": "5b59814925262c9b8b354262a536e581c3f81d0a38048753d05d69a963396678",
+    "SRC/LEAN/SPEC/catalogue.json": "0fc54ec42d1a4c056df62111ae3b6a62ca58fb5386a356e5195070c28113b6af",
     "SRC/LEAN/TCL/resource_guard.tcl": "b121e923352d119123f63f80b827ba7e27acf9a2ec34350dc18ca798cc80bbba",
     "SRC/LEAN/TCL/resource_guard_tests.tcl": "21ea6f611201bc54949b76ee325ff9e3c5564b8e65248b033050303a7fc09a0f",
     "SRC/LEAN/lakefile.toml": "38ab37e73ad1ad476e658d57b93555f3f5f7012a67b7d73172dbe5550e63a286",

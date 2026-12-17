@@ -31,14 +31,18 @@ def inspect_consolidation(modules, specs):
             for description, name in re.findall(r'/--PRIMARY SPEC\n(.*?)-/\s*def (\w+) : Prop :=', source, re.S):
                 descriptions[name] = ' '.join(description.split())
     original = catalogue['original_specifications']
+    additional = catalogue['additional_specifications']
     merged = catalogue['merged_primary_specifications']
-    assert set(specs) == set(original) | set(merged), 'Specification inventory differs from the preservation catalogue'
-    for name, digest in original.items():
-        assert hashlib.sha256(bodies[name].encode()).hexdigest() == digest, ('Original contract changed', name)
+    assert not (set(original) & set(additional)), 'Additional contracts must have new names'
+    contracts = original | additional
+    assert not (set(contracts) & set(merged)), 'Merged guarantees must have distinct names'
+    assert set(specs) == set(contracts) | set(merged), 'Specification inventory differs from the preservation catalogue'
+    for name, digest in contracts.items():
+        assert hashlib.sha256(bodies[name].encode()).hexdigest() == digest, ('Contract body changed', name)
     members = [member for group in merged.values() for member in group]
     assert len(members) == len(set(members)), 'A component was merged more than once'
     original_primary = set(catalogue['original_primary_specifications'])
-    assert set(members) <= original_primary, 'Unknown primary merge component'
+    assert set(members) <= original_primary | set(additional), 'Unknown primary merge component'
     primary = {name for name, module in specs.items() if '.SPECS_FOR_HUMANS.' in module}
     assert primary == (original_primary - set(members)) | set(merged), 'Lost or duplicated human guarantee'
     for name, group in merged.items():
@@ -180,6 +184,7 @@ def main():
         'primary_specification_count': sum('.SPECS_FOR_HUMANS.' in m for m in specs.values()),
         'secondary_specification_count': sum('.SECONDARY_SPECS.' in m for m in specs.values()),
         'preserved_original_specification_count': len(catalogue['original_specifications']),
+        'additional_specification_count': len(catalogue['additional_specifications']),
         'merged_primary_specifications': catalogue['merged_primary_specifications'],
         'category_counts': {category: {
             'primary': sum(m.startswith('SPEC.SPECS_FOR_HUMANS.' + category + '.') for m in specs.values()),
@@ -191,7 +196,7 @@ def main():
                            'primary and secondary descriptions match their folders',
                            'every specification belongs to one of the four categories',
                            'all project modules are reachable from the audit roots',
-                           'all original contract bodies are preserved',
+                           'all original and additional contract bodies match their fingerprints',
                            'merged primary guarantees are exact conjunctions of their components',
                            'the local CSV, when present, matches every primary guarantee'],
         'specifications': {name: {'statement': specs[name], 'proof': proofs[name],

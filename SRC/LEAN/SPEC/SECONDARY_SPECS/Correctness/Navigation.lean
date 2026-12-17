@@ -66,4 +66,12 @@ def word_backward_bounds : Prop :=
   ∀ (text : String) (offset : Nat),
     wordBoundary text offset false ≤ min offset text.length
 
+/--SECONDARY SPEC
+Using an offset beyond the text gives the same result as starting at its end.
+-/
+def word_navigation_clamps : Prop :=
+∀ (text : String) (offset : Nat) (forward : Bool),
+    wordBoundary text offset forward =
+      wordBoundary text (min offset text.length) forward
+
 end LeanEditSpec

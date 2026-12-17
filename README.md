@@ -57,12 +57,14 @@ Generated files, external runtime dependencies and preserved history are separat
 
 Start with [the specification catalogue and its explicit limitations](SRC/LEAN/SPEC/README.md).
 The top-level folders are `SPECS_FOR_HUMANS/` (18 primary promises) and
-`SECONDARY_SPECS/` (74 supporting statements plus shared vocabulary). Each contains
+`SECONDARY_SPECS/` (84 supporting statements plus shared vocabulary). Each contains
 `Security/`, `Privacy/`, `Stability/` and `Correctness/`. Their
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC` markers are enforced by the checker.
-The 43 former primary specs are consolidated into 18 guarantees using 14 exact
-conjunctions and four unchanged primary statements. All 78 original proposition
-bodies and proofs are preserved, with merged components now internal contracts.
+The 18 primary guarantees include 15 exact conjunctions of supporting contracts.
+All 78 original proposition bodies are preserved. The
+[certificate and specification review](SRC/DOC/certificate-spec-comparison.tex)
+led to nine additional contracts, including one for the document decoder's
+handling of UTF-8 after an optional leading BOM.
 The checker enforces the preservation catalogue and CSV/source agreement.
 SPEC imports no project proofs;
 `verification.json` records each statement's category and kind.
@@ -136,7 +138,7 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 ## Verification
 
 Version 1.3.0 passes **162 native assertions**, **9 process-guard tests** and
-**92 specification/proof checks**: 18 primary guarantees and 74 supporting
+**102 specification/proof checks**: 18 primary guarantees and 84 supporting
 contracts, including all 78 previously established propositions.
 The checker first compiles CODE alone, then SPEC with no proof artifacts, then
 checks that every named specification has its matching proof and permitted axioms.

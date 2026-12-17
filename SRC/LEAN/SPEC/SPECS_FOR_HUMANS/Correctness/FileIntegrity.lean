@@ -10,37 +10,39 @@ These specifications connect the real save and open operations. Every successful
 namespace LeanEditSpec
 
 /--PRIMARY SPEC
-If Save succeeds, its result contains the exact requested text within the text-size
-limit and recorded file contents that reconstruct it. Reopening the same final file
-location with a correct read of those unchanged contents restores the full saved
-document: text, file contents, location, format label and line-break settings. Cursor
-position and Undo history are excluded.
+Save preparation uses the document encoder and succeeds exactly when the encoded bytes
+decode to the requested text. If Save succeeds, its result records recoverable
+contents and the exact requested text within the text-size limit. Reopening the same
+resolved location and reading its unchanged bytes restores the saved document's text,
+bytes, path, format marker and line-break settings.
 -/
 def save_and_reload_preserves_document : Prop :=
   successful_save_certificate ∧
-  saved_file_unchanged_reload
+  saved_file_unchanged_reload ∧
+  prepare_save_ok_iff
 
 /--PRIMARY SPEC
-Once file contents have been successfully interpreted as a document, preparing it for
-saving without edits reproduces those contents exactly. Interpreting the prepared
-contents again at the same file location returns the same document. These steps do not
-guarantee that actual file reads or writes succeed.
+Given a successfully decoded document, preparing to save it without edits at the same
+location returns the exact original bytes and the same document. Decoding those bytes
+again at that location also returns the same document.
 -/
 def unedited_document_roundtrip : Prop :=
   loaded_unchanged_bytes ∧
-  unchanged_reload_io
+  unchanged_reload_io ∧
+  unedited_prepare_exact
 
 /--PRIMARY SPEC
-When interpreting file contents as text, the app rejects anything that breaks the rules
-of UTF-8, the standard text-file format it uses.
+When given file bytes, the document decoder first removes one leading UTF-8 marker
+(BOM), if present. It succeeds exactly when the remaining bytes are valid UTF-8.
 -/
-def invalid_utf8_rejected : Prop :=
-  ∀ (bytes : ByteArray) (_h : ¬ bytes.IsValidUTF8),
-    String.fromUTF8? bytes = none
+def document_utf8_decoding : Prop :=
+  document_utf8_validity ∧
+  invalid_utf8_rejected
 
 /--PRIMARY SPEC
-When there is no input file, the document reader creates an empty document with the
-requested file location.
+When the document decoder receives no byte array, it returns an empty document at the
+supplied file location. Opening from disk also requires the path, read and size checks
+to succeed.
 -/
 def absent_document_is_empty : Prop :=
   ∀ (path : String),
