@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
 """Compile Lean -> C -> native macOS app, Linux or Windows install tree; Python is only a build tool.
 
-macOS:   python3 SRC/BUILD/build.py [--tk-bundle vendor/tcltk-9.0.4]
-         python3 SRC/BUILD/build.py --tcltk-prefix PREFIX --compat-libs DIR   (release build)
-Linux:   python3 SRC/BUILD/build.py --tk-bundle /path/to/tcltk-9.0.4-prefix
-Windows: python SRC/BUILD/build.py --toolchain C:/lean --tk-bundle C:/tcltk --mingw-sysroot C:/msys64/clang64
+    python3 SRC/BUILD/build.py [--tk-bundle vendor/tcltk-9.0.4]
+    python3 SRC/BUILD/build.py --tcltk-prefix PREFIX --compat-libs DIR   (release build)
+    python3 SRC/BUILD/build.py --toolchain LEAN --tk-bundle PREFIX       (Linux)
+    python SRC/BUILD/build.py --toolchain LEAN --tk-bundle PREFIX --mingw-sysroot CLANG64   (Windows)
 
-On macOS --tk-bundle is the prebuilt Tcl/Tk runtime in vendor/tcltk-9.0.4 (see
-vendor/README.md) and GMP/libuv come from Homebrew. The release build instead passes
+--tk-bundle is the prebuilt Tcl/Tk runtime in vendor/tcltk-9.0.4 and GMP/libuv come from
+Homebrew. The release build (SRC/BUILD/release_macos.sh, which VeriLib runs) instead passes
 --tcltk-prefix, a Tcl/Tk 9.0.4 Aqua install prefix (lib/libtcl9.0.dylib,
-lib/libtcl9tk9.0.dylib, lib/tcl9.0, lib/tk9.0, lib/tcl9) whose dylibs have @rpath/
-install names, and --compat-libs, a directory with static libgmp.a and libuv.a built
-for macOS 14 plus their license texts in licenses/; SRC/BUILD/release_macos.sh builds
-both from pinned sources.
-On Linux --tk-bundle (or --tcltk-prefix) is a Tcl/Tk 9.0.4 install prefix
-(lib/libtcl9.0.so, lib/libtcl9tk9.0.so, lib/tcl9.0, lib/tk9.0); it defaults to
-.leanedit-build/tcltk-9.0.4.
-On Windows --tk-bundle is a MinGW Tcl/Tk 9.0.4 prefix (bin/tcl90.dll,
-bin/tcl9tk90.dll, lib/libtcl90.dll.a, ...); see SRC/BUILD/release_windows.ps1 for
-the pinned, reproducible release build.
+lib/libtcl9tk9.0.dylib, lib/tcl9.0, lib/tk9.0, lib/tcl9) whose dylibs have @rpath/ install
+names, and --compat-libs, a directory with static libgmp.a and libuv.a built for macOS 14
+plus their license texts in licenses/; release_macos.sh builds both from pinned sources.
+
+On Linux --tk-bundle (or --tcltk-prefix) is a Tcl/Tk 9.0.4 install prefix (lib/libtcl9.0.so,
+lib/libtcl9tk9.0.so, lib/tcl9.0, lib/tk9.0) and the result is dist/LeanEdit, an install tree
+(bin/LeanEdit, lib/, share/); veriapps-build.toml builds that prefix from pinned sources.
+
+On Windows --tk-bundle is a MinGW Tcl/Tk 9.0.4 install prefix (bin/tcl90.dll, bin/tcl9tk90.dll,
+lib/libtcl90.dll.a, lib/libtcl9tk90.dll.a, lib/tcl9.0, lib/tk9.0), --mingw-sysroot the MSYS2
+CLANG64 folder with the C headers, and the result is dist/LeanEdit (LeanEdit.exe, the DLLs,
+lib/, licenses/) packed as dist/LeanEdit-windows-x86_64.zip; SRC/BUILD/release_windows.ps1
+builds all of it from pinned sources.
 """
 import argparse
 import os
@@ -30,7 +33,7 @@ import sys
 import tarfile
 import tempfile
 
-# Python's isolated mode (-I, used by the release builds) leaves the script's folder off sys.path.
+# Python's isolated mode (-I, used by the release build) leaves the script's folder off sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_support import create_icon, create_icon_without_pillow, require_stopped
 
@@ -40,8 +43,6 @@ BUILD = ROOT / '.leanedit-build'
 APP = ROOT / 'dist/LeanEdit.app'
 TREE = ROOT / 'dist/LeanEdit'
 VERSION = 'leanprover--lean4---v4.35.0-rc3'
-STARTUP_MARKER = ('# LeanEdit has a native Lean entry point.\n'
-                  '# This startup marker prevents Tk from creating an interactive Wish console.\n')
 
 
 def run(*args):
@@ -49,57 +50,33 @@ def run(*args):
     subprocess.run(list(map(str, args)), cwd=ROOT, check=True)
 
 
-def remove_tree(path):
-    """shutil.rmtree that also removes read-only files (Tcl installs its scripts read-only;
-    Windows refuses to delete those)."""
-    import stat
-
-    def writable(function, name, _):
-        os.chmod(name, stat.S_IWRITE)
-        function(name)
-    shutil.rmtree(path, onerror=writable)
-
-
-def compile_lean(lean, generated):
-    """CODE/LeanEdit.lean -> generated/LeanEdit.c; only the implementation, never SPEC or PROOF."""
-    generated.mkdir(parents=True, exist_ok=True)
-    run(lean, '-R', SOURCE / 'LEAN', '-c', generated / 'LeanEdit.c', SOURCE / 'LEAN/CODE/LeanEdit.lean')
-
-
 def main():
     global APP
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--toolchain', type=Path, default=Path.home() / '.elan/toolchains' / VERSION)
-    default_tk = ROOT / 'vendor/tcltk-9.0.4' if sys.platform == 'darwin' else BUILD / 'tcltk-9.0.4'
-    parser.add_argument('--tk-bundle', type=Path, default=default_tk,
-                        help='macOS: Tcl/Tk runtime bundle; Linux/Windows: Tcl/Tk 9.0.4 install prefix')
+    parser.add_argument('--tk-bundle', type=Path, default=ROOT / 'vendor/tcltk-9.0.4')
     parser.add_argument('--tcltk-prefix', type=Path,
-                        help='Tcl/Tk 9.0.4 install prefix (macOS: Aqua dylibs with @rpath install names)')
+                        help='Tcl/Tk 9.0.4 install prefix (Aqua dylibs with @rpath install names)')
     parser.add_argument('--compat-libs', type=Path,
-                        help='macOS: directory with static libgmp.a, libuv.a and licenses/ '
-                             '(default: Homebrew /opt/homebrew)')
+                        help='directory with static libgmp.a, libuv.a and licenses/ (default: Homebrew /opt/homebrew)')
     parser.add_argument('--mingw-sysroot', type=Path,
-                        help='Windows: MinGW-w64 (MSYS2 CLANG64) root whose include/ has the C headers')
+                        help='Windows: MinGW-w64 (MSYS2 CLANG64) folder whose include/ has the C headers')
     parser.add_argument('--gui-test', action='store_true')
     parser.add_argument('--icon', type=Path, default=SOURCE / 'ASSETS/4-graphite.png')
     parser.add_argument('--stage-only', action='store_true',
-                        help='macOS: build into a new release folder without replacing the installed app.')
+                        help='Build into a new release folder without replacing the installed app.')
     options = parser.parse_args()
     temporary = ROOT / 'tmp/build'
     temporary.mkdir(parents=True, exist_ok=True)
     os.environ['TMPDIR'] = str(temporary)
     toolchain = options.toolchain.resolve()
     runtime = (options.tcltk_prefix or options.tk_bundle).resolve()
-    if not options.icon.is_file():
-        parser.error('Icon source missing: ' + str(options.icon))
     if sys.platform == 'win32':
         return build_windows(parser, options, toolchain, runtime)
     if not (toolchain / 'bin/lean').exists():
         parser.error('Install Lean 4.35.0-rc3 or supply --toolchain.')
     if sys.platform.startswith('linux'):
         return build_linux(parser, options, toolchain, runtime)
-    if sys.platform != 'darwin':
-        parser.error('Unsupported platform: ' + sys.platform)
     if options.tcltk_prefix:
         # Tcl/Tk install prefix built from source (release_macos.sh).
         tk_libraries = runtime / 'lib'
@@ -117,6 +94,8 @@ def main():
         if missing:
             parser.error(f'Incomplete Tcl/Tk runtime at {runtime}: missing {", ".join(missing)}. '
                          'Restore vendor/tcltk-9.0.4 or supply --tk-bundle (or --tcltk-prefix).')
+    if not options.icon.is_file():
+        parser.error('Icon source missing: ' + str(options.icon))
     BUILD.mkdir(exist_ok=True)
     if options.stage_only:
         (ROOT / 'dist').mkdir(exist_ok=True)
@@ -126,7 +105,8 @@ def main():
         release = ROOT / 'dist'
         require_stopped(APP)
     generated = BUILD / 'native'
-    compile_lean(toolchain / 'bin/lean', generated)
+    generated.mkdir(exist_ok=True)
+    run(toolchain / 'bin/lean', '-R', SOURCE / 'LEAN', '-c', generated / 'LeanEdit.c', SOURCE / 'LEAN/CODE/LeanEdit.lean')
     # Check again immediately before replacement; the user may have launched
     # an instance while Lean was compiling. Never infer "not running" on error.
     if not options.stage_only:
@@ -144,7 +124,9 @@ def main():
         shutil.copy2(tk_libraries / name, libraries / name)
     for src, dst in tk_data:
         shutil.copytree(tk_libraries / src, resources / dst, symlinks=False)
-    (resources / 'native-startup.tcl').write_text(STARTUP_MARKER)
+    (resources / 'native-startup.tcl').write_text(
+        '# LeanEdit has a native Lean entry point.\n'
+        '# This startup marker prevents Tk from creating an interactive Wish console.\n')
     os.environ['LEAN_CC'] = '/usr/bin/clang'
     os.environ['MACOSX_DEPLOYMENT_TARGET'] = '14.0'
     # Use macOS 14-compatible static GMP/libuv; the toolchain copies target macOS 15.
@@ -174,7 +156,7 @@ def main():
         'CFBundleExecutable': 'LeanEdit', 'CFBundleName': 'LeanEdit',
         'CFBundleDisplayName': 'LeanEdit', 'CFBundleIdentifier': 'org.baif.leanedit',
         'CFBundleInfoDictionaryVersion': '6.0',
-        'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': '1.3.0', 'CFBundleVersion': '10',
+        'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': '0.7', 'CFBundleVersion': '12',
         'CFBundleIconFile': 'LeanEdit-graphite.icns', 'LSMinimumSystemVersion': '14.0',
         'NSHighResolutionCapable': True,
         'CFBundleDocumentTypes': [{'CFBundleTypeName': 'UTF-8 Text', 'CFBundleTypeRole': 'Editor',
@@ -185,6 +167,8 @@ def main():
     licenses = resources / 'Licenses'
     licenses.mkdir()
     shutil.copy2(toolchain / 'LICENSE', licenses / 'Lean-LICENSE')
+    if (ROOT / 'LICENSE').is_file():
+        shutil.copy2(ROOT / 'LICENSE', licenses / 'LeanEdit-LICENSE')
     shutil.copy2(toolchain / 'LICENSES', licenses / 'Lean-dependencies.txt')
     if options.compat_libs:
         texts = sorted((compat_source / 'licenses').glob('*'))
@@ -225,7 +209,6 @@ def main():
     print('Built:', APP)
     print('Generated C:', generated / 'LeanEdit.c')
 
-
 LINUX_LIBS = ('libtcl9.0.so', 'libtcl9tk9.0.so')
 
 
@@ -241,12 +224,15 @@ def build_linux(parser, options, toolchain, prefix):
     for name in ('libgmp.a', 'libuv.a'):
         if not (toolchain / 'lib' / name).exists():
             parser.error(f'Toolchain lacks lib/{name}.')
+    if not options.icon.is_file():
+        parser.error('Icon source missing: ' + str(options.icon))
     BUILD.mkdir(exist_ok=True)
     generated = BUILD / 'native'
-    compile_lean(toolchain / 'bin/lean', generated)
+    generated.mkdir(exist_ok=True)
+    run(toolchain / 'bin/lean', '-R', SOURCE / 'LEAN', '-c', generated / 'LeanEdit.c', SOURCE / 'LEAN/CODE/LeanEdit.lean')
     tree = TREE
     if tree.exists():
-        remove_tree(tree)
+        shutil.rmtree(tree)
     binaries, libraries = tree / 'bin', tree / 'lib'
     resources, licenses = tree / 'share/leanedit', tree / 'share/licenses/leanedit'
     for folder in (binaries, libraries, resources, licenses):
@@ -258,7 +244,9 @@ def build_linux(parser, options, toolchain, prefix):
     # Tcl 9 module path (tcl9/9.0/*.tm: msgcat, tcltest, ...) beside the script library.
     if (prefix / 'lib/tcl9').exists():
         shutil.copytree(prefix / 'lib/tcl9', resources / 'tcl9', symlinks=False)
-    (resources / 'native-startup.tcl').write_text(STARTUP_MARKER)
+    (resources / 'native-startup.tcl').write_text(
+        '# LeanEdit has a native Lean entry point.\n'
+        '# This startup marker prevents Tk from creating an interactive Wish console.\n')
     # The toolchain's clang has no libc headers on Linux (bridge.c needs them),
     # so leanc drives the system compiler; gmp/libuv still link statically
     # from the toolchain's lib directory.
@@ -281,8 +269,10 @@ def build_linux(parser, options, toolchain, prefix):
     shutil.copy2(toolchain / 'LICENSES', licenses / 'Lean-dependencies.txt')
     for name in ('Tcl-license.terms', 'Tk-license.terms'):
         shutil.copy2(SOURCE / 'NATIVE/vendor' / name, licenses / name)
-    # A short README for this system; the full notes (DOC/README.txt) start with the Mac app.
-    shutil.copy2(SOURCE / 'DOC/README-linux.txt', resources / 'README.txt')
+    # A short README for Linux at the top of the archive (STORE-6), and LeanEdit's own license.
+    shutil.copy2(SOURCE / 'DOC/README-Linux.txt', tree / 'README.txt')
+    if (ROOT / 'LICENSE').is_file():
+        shutil.copy2(ROOT / 'LICENSE', licenses / 'LeanEdit-LICENSE')
     run(binaries / 'LeanEdit', '--self-test')
     if options.gui_test:
         run(binaries / 'LeanEdit', '--gui-self-test')
@@ -362,6 +352,17 @@ def deterministic_zip(tree, archive, epoch):
                 stream.writestr(info, path.read_bytes(), compresslevel=9)
 
 
+def remove_tree(path):
+    """shutil.rmtree that also removes read-only files (Tcl installs its scripts read-only;
+    Windows refuses to delete those)."""
+    import stat
+
+    def writable(function, name, _):
+        os.chmod(name, stat.S_IWRITE)
+        function(name)
+    shutil.rmtree(path, onerror=writable)
+
+
 def build_windows(parser, options, toolchain, prefix):
     """Windows layout: dist/LeanEdit/{LeanEdit.exe, Tcl/Tk DLLs, lib/, licenses/}.
 
@@ -388,7 +389,8 @@ def build_windows(parser, options, toolchain, prefix):
             parser.error(f'Tcl/Tk prefix lacks lib/{name} script library.')
     BUILD.mkdir(exist_ok=True)
     generated = BUILD / 'native'
-    compile_lean(toolchain / 'bin/lean.exe', generated)
+    generated.mkdir(exist_ok=True)
+    run(toolchain / 'bin/lean.exe', '-R', SOURCE / 'LEAN', '-c', generated / 'LeanEdit.c', SOURCE / 'LEAN/CODE/LeanEdit.lean')
     tree = TREE
     if tree.exists():
         remove_tree(tree)
@@ -402,7 +404,9 @@ def build_windows(parser, options, toolchain, prefix):
     for name in ('tcl9.0', 'tk9.0', 'tcl9'):
         if (prefix / 'lib' / name).exists():
             shutil.copytree(prefix / 'lib' / name, resources / name, symlinks=False)
-    (resources / 'native-startup.tcl').write_bytes(STARTUP_MARKER.encode())
+    (resources / 'native-startup.tcl').write_bytes(
+        b'# LeanEdit has a native Lean entry point.\n'
+        b'# This startup marker prevents Tk from creating an interactive Wish console.\n')
     # bridge.c needs the full C library and Win32 headers. leanc's include path
     # holds only a reduced set of compiler headers (and a two-function windows.h
     # stub), so compile the bridge with the same Lean clang but the sysroot's
@@ -424,7 +428,8 @@ def build_windows(parser, options, toolchain, prefix):
         '-I', toolchain / 'include', '-I', SOURCE / 'NATIVE/vendor/tcl9.0.4',
         '-c', SOURCE / 'NATIVE/bridge.c', '-o', bridge)
     # No timestamps or build paths in the image: the same inputs give the same bytes.
-    run(toolchain / 'bin/leanc.exe', '-O2', *prefix_map,
+    # Programs start through bridge.c's editor_process_spawn (cmd.exe, default browser).
+    run(toolchain / 'bin/leanc.exe', '-O2', *prefix_map, '-Dlean_io_process_spawn=editor_process_spawn',
         '-o', tree / 'LeanEdit.exe', generated / 'LeanEdit.c', bridge,
         '-L', prefix / 'lib', '-ltcl90', '-ltcl9tk90',
         '-Wl,--subsystem,windows', '-Wl,--no-insert-timestamp', '-Wl,--build-id=none')
@@ -447,8 +452,10 @@ def build_windows(parser, options, toolchain, prefix):
         for item in sorted(crt.iterdir()):
             if item.is_file():
                 shutil.copy2(item, licenses / ('mingw-w64-' + item.name))
-    # A short README for this system; the full notes (DOC/README.txt) start with the Mac app.
-    shutil.copy2(SOURCE / 'DOC/README-windows.txt', tree / 'README.txt')
+    # A short README for Windows (STORE-6), and LeanEdit's own license.
+    shutil.copy2(SOURCE / 'DOC/README-Windows.txt', tree / 'README.txt')
+    if (ROOT / 'LICENSE').is_file():
+        shutil.copy2(ROOT / 'LICENSE', licenses / 'LeanEdit-LICENSE')
     # A GUI-subsystem program: collect its output through pipes.
     for flag in ['--self-test'] + (['--gui-self-test'] if options.gui_test else []):
         print('+', tree / 'LeanEdit.exe', flag, flush=True)

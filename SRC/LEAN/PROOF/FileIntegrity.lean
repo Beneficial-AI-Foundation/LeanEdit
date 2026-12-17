@@ -20,10 +20,52 @@ theorem utf8_roundtrip : LeanEditSpec.utf8_roundtrip := by
   intro text
   simp [String.fromUTF8?, String.isValidUTF8, String.fromUTF8]
 
+/-- The UTF-8 byte order mark EF BB BF is itself valid UTF-8 (the character U+FEFF). -/
+private theorem bom_valid : (ByteArray.mk #[239,187,191]).IsValidUTF8 :=
+  .intro ['\uFEFF'] (by decide)
+
+/-- When the decoder sees a BOM, the file is the BOM followed by the content it decodes. -/
+private theorem bom_split (bytes : ByteArray)
+    (h : (decide (bytes.size ≥ 3) && bytes[0]! == 239 && bytes[1]! == 187 && bytes[2]! == 191) = true) :
+    bytes = ByteArray.mk #[239,187,191] ++ bytes.extract 3 bytes.size := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+  obtain ⟨⟨⟨hs, h0⟩, h1⟩, h2⟩ := h
+  have hp : bytes.extract 0 3 = ByteArray.mk #[239,187,191] := by
+    apply ByteArray.ext
+    apply Array.ext
+    · simp; omega
+    · intro i hi _
+      simp at hi
+      have : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+      rcases this with rfl | rfl | rfl
+      · simp [getElem!_pos bytes 0 (by omega)] at h0; simp; exact h0
+      · simp [getElem!_pos bytes 1 (by omega)] at h1; simp; exact h1
+      · simp [getElem!_pos bytes 2 (by omega)] at h2; simp; exact h2
+  rw [← hp, ByteArray.extract_append_extract, Nat.min_eq_left (by omega), Nat.max_eq_right hs,
+    ByteArray.extract_zero_size]
+
+/-- The pure decoder rejects invalid UTF-8, with or without a leading BOM: if the bytes
+after a BOM were valid, the whole file would be valid too. -/
+private theorem decode_data_invalid (path : String) (bytes : ByteArray) (h : ¬ bytes.IsValidUTF8) :
+    decodeDocumentData path (some bytes) = .error "This file is not valid UTF-8. Nothing was changed." := by
+  have none_of : ∀ c : ByteArray, (c = bytes ∨ bytes = ByteArray.mk #[239,187,191] ++ c) →
+      String.fromUTF8? c = none := by
+    intro c hc
+    have : ¬ c.IsValidUTF8 := by
+      intro hv; apply h
+      rcases hc with rfl | hc
+      · exact hv
+      · rw [hc]; exact bom_valid.append hv
+    simp [String.fromUTF8?, this]
+  unfold decodeDocumentData
+  by_cases hb : (decide (bytes.size ≥ 3) && bytes[0]! == 239 && bytes[1]! == 187 && bytes[2]! == 191) = true
+  · simp only [hb, ite_true, none_of _ (Or.inr (bom_split bytes hb))]; rfl
+  · simp only [hb, Bool.false_eq_true, ite_false, none_of bytes (Or.inl rfl)]; rfl
+
 theorem invalid_utf8_rejected : LeanEditSpec.invalid_utf8_rejected := by
   unfold LeanEditSpec.invalid_utf8_rejected
-  intro bytes h
-  simp [String.fromUTF8?, h]
+  intro path bytes h
+  simp [decodeDocument, decode_data_invalid path bytes h]
 
 theorem absent_document_is_empty : LeanEditSpec.absent_document_is_empty := by
   unfold LeanEditSpec.absent_document_is_empty

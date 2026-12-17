@@ -217,6 +217,11 @@ __attribute__((constructor)) static void editor_configure_main_thread(void) {
 #ifdef _WIN32
     main_thread_id = GetCurrentThreadId();
     attach_parent_console();
+    /* LeanEdit.lean keeps its preferences below HOME. Windows calls the user's
+       folder USERPROFILE and normally leaves HOME unset. */
+    char *home = env_utf8("HOME"), *profile = home ? NULL : env_utf8("USERPROFILE");
+    if (profile) set_env("HOME", profile);
+    free(home); free(profile);
 #endif
     set_env("LEAN_MAIN_USE_THREAD", "0");
 }
@@ -280,7 +285,7 @@ lean_object *editor_tk_init(uint8_t gui) {
     startup[0] = 0;
     if (executable_path(exe,sizeof(exe)) != 0) return failure("Cannot determine the executable path.");
     if (executable_directory(exe, resolved, sizeof(resolved)) == 0) {
-        if (gui) trace_startup("native GUI startup: LeanEdit 1.3.0");
+        if (gui) trace_startup("native GUI startup: LeanEdit 0.7");
         snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tcl9.0",resolved);
         if (readable(library)) set_env("TCL_LIBRARY",library);
         snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tk9.0",resolved);
@@ -386,21 +391,16 @@ static lean_object *file_policy_error(void) {
     return failure("File rejected: use a regular file of at most 16 MiB on a local volume in Local mode.");
 }
 /* The authorization checks every application-owned write repeats natively: the
-   proved Lean write gate, and for preferences the fixed file below the preferences
-   folder (HOME on macOS and Linux, APPDATA on Windows; the same variable as
-   LeanEdit.lean's preferencesBaseVariable) with a canonical settings payload.
-   NULL when the write may proceed. */
+   proved Lean write gate, and for preferences the fixed file below HOME (on Windows
+   the profile folder, see editor_configure_main_thread) with a canonical settings
+   payload. NULL when the write may proceed. */
 static lean_object *write_policy_error(b_lean_obj_arg path, b_lean_obj_arg bytes,
                                        uint8_t kind, uint8_t user_save, uint8_t preferences_on) {
     if (!editor_write_allowed(kind,user_save,preferences_on))
         return failure("File write was not authorized by Save or enabled preferences.");
     if (!valid_path(path)) return failure("A filename cannot contain NUL.");
     if (kind==1) {
-#ifdef _WIN32
-        char *home=env_utf8("APPDATA");
-#else
         char *home=env_utf8("HOME");
-#endif
         if (!home) return failure("Cannot locate the preferences folder.");
         lean_inc(path);
         uint8_t fixed=editor_preferences_path_allowed((lean_object *)path,lean_mk_string(home));
@@ -577,6 +577,43 @@ fail:
     free(requested); free(target); free(temp);
     return win_failure(error);
 }
+/* LeanEdit.lean starts programs by their POSIX names. build.py compiles the Windows
+   app with -Dlean_io_process_spawn=editor_process_spawn, so every start passes here:
+       /bin/sh -c COMMAND   runs   cmd.exe /d /s /c "COMMAND"
+       xdg-open FILE        runs   explorer.exe FILE   (the default browser for .html)
+   Anything else is passed on unchanged. Whether a command may start at all (Local
+   mode) is decided in the Lean code before this point.
+   Quotes, pipes, redirections and %VARIABLES% in COMMAND keep cmd's meaning: Lean's
+   Windows spawn escapes each argument for C runtime parsing (\"), which cmd does not
+   understand, but writes the program name verbatim inside quotes, so the switches and
+   the command follow the program name. The native self-tests run quoted, redirected
+   and failing commands through this path. */
+extern lean_object *lean_io_process_spawn(lean_object *args);
+lean_object *editor_process_spawn(lean_object *args) {
+    /* IO.Process.SpawnArgs: stdio, cmd, args, cwd, env; then the inheritEnv and setsid bytes. */
+    enum { STDIO, CMD, ARGS, CWD, ENV, OBJECTS, FLAGS = 2 };
+    const char *program = lean_string_cstr(lean_ctor_get(args, CMD));
+    lean_object *argv = lean_ctor_get(args, ARGS), *cmd, *rest;
+    if (!strcmp(program, "/bin/sh") && lean_array_size(argv) == 2 &&
+        !strcmp(lean_string_cstr(lean_array_get_core(argv, 0)), "-c")) {
+        cmd = lean_string_append(lean_mk_string("cmd.exe\" /d /s /c \""), lean_array_get_core(argv, 1));
+        rest = lean_mk_empty_array();
+    } else if (!strcmp(program, "xdg-open")) {
+        cmd = lean_mk_string("explorer.exe");
+        rest = argv;
+        lean_inc(rest);
+    } else return lean_io_process_spawn(args);
+    lean_object *mapped = lean_alloc_ctor(0, OBJECTS, FLAGS);
+    for (unsigned i = 0; i < OBJECTS; ++i) {
+        lean_object *field = i == CMD ? cmd : i == ARGS ? rest : lean_ctor_get(args, i);
+        if (i != CMD && i != ARGS) lean_inc(field);
+        lean_ctor_set(mapped, i, field);
+    }
+    for (unsigned i = 0; i < FLAGS; ++i)
+        lean_ctor_set_uint8(mapped, OBJECTS * sizeof(void *) + i, lean_ctor_get_uint8(args, OBJECTS * sizeof(void *) + i));
+    lean_dec(args);
+    return lean_io_process_spawn(mapped);
+}
 /* Terminate a process and all of its descendants (a shell command started
    through cmd.exe and whatever it ran). POSIX uses setsid + a process group. */
 lean_object *editor_kill_tree(uint32_t root) {
@@ -621,9 +658,9 @@ lean_object *editor_kill_tree(uint32_t root) {
    systems (NFS, SMB/CIFS, AFS, Coda, Ceph, Lustre, 9P, NCP, and FUSE mounts
    such as sshfs, rclone or GVfs) count as remote; everything else is local. */
 static int fd_is_local(int fd, int *local) {
-#ifdef __APPLE__
     struct statfs fs;
     if (fstatfs(fd,&fs)<0) return -1;
+#ifdef __APPLE__
     *local=(fs.f_flags & MNT_LOCAL)!=0;
 #else
     static const unsigned long remote[] = {
@@ -634,8 +671,6 @@ static int fd_is_local(int fd, int *local) {
         0x0BD00BD0,  /* Lustre */       0x01021997,  /* 9P */
         0x564C,      /* NCP */          0x65735546,  /* FUSE */
     };
-    struct statfs fs;
-    if (fstatfs(fd,&fs)<0) return -1;
     *local=1;
     for (size_t i=0;i<sizeof(remote)/sizeof(*remote);++i)
         if ((unsigned long)(uint32_t)fs.f_type==remote[i]) *local=0;
@@ -652,10 +687,11 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
         if (errno==ENOENT) return lean_io_result_mk_ok(lean_box(0));
         return failure(strerror(errno));
     }
-    struct stat st; int local;
-    if (fstat(fd,&st)<0 || fd_is_local(fd,&local)<0) { int e=errno; close(fd); return failure(strerror(e)); }
+    struct stat st; int is_local;
+    if (fstat(fd,&st)<0 || fd_is_local(fd,&is_local)<0) { int e=errno; close(fd); return failure(strerror(e)); }
+    uint8_t local=is_local!=0;
     if (st.st_size<0 || (uint64_t)st.st_size>SIZE_MAX ||
-        !editor_file_allowed(local_only,(uint8_t)local,S_ISREG(st.st_mode),(size_t)st.st_size) ||
+        !editor_file_allowed(local_only,local,S_ISREG(st.st_mode),(size_t)st.st_size) ||
         (uint64_t)st.st_size>limit) { close(fd); return file_policy_error(); }
     /* At most limit+1 bytes, even if a concurrent writer grows the file. */
     size_t capacity=(size_t)st.st_size+1, used=0;
@@ -674,7 +710,7 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
         if (n<0) { int e=errno; free(buffer); close(fd); return failure(strerror(e)); }
         if (!n) break;
         used+=(size_t)n;
-        if (used>limit || !editor_file_allowed(local_only,(uint8_t)local,1,used)) {
+        if (used>limit || !editor_file_allowed(local_only,local,1,used)) {
             free(buffer); close(fd); return file_policy_error();
         }
     }
@@ -703,7 +739,7 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
     int local;
     if (fd_is_local(dir,&local)<0) { int e=errno; close(dir); return failure(strerror(e)); }
     size_t size=lean_sarray_size(bytes);
-    if (!editor_file_allowed(local_only,(uint8_t)local,1,size)) { close(dir); return file_policy_error(); }
+    if (!editor_file_allowed(local_only,local!=0,1,size)) { close(dir); return file_policy_error(); }
     int fd=-1;
     for (unsigned i=0;i<32;++i) {
         snprintf(temp,sizeof(temp),".leanedit-%08x-%08x",arc4random(),arc4random());
@@ -732,9 +768,9 @@ fail:;
     unlinkat(dir,temp,0); close(dir);
     return failure(strerror(error));
 }
-/* POSIX counterpart of the Windows process-tree kill: a shell command runs in
-   its own session (setsid), so its pid is also its process group id. Used on
-   Linux; on macOS the Lean code keeps Child.kill. */
+/* Stop a shell command and everything it started (used on Linux; macOS keeps
+   Child.kill): a shell command runs in its own session (setsid), so its pid is
+   also its process group id. */
 lean_object *editor_kill_tree(uint32_t root) {
     if (kill(-(pid_t)root, SIGKILL) < 0 && kill((pid_t)root, SIGKILL) < 0) return failure(strerror(errno));
     return lean_io_result_mk_ok(lean_box(0));

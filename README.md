@@ -2,25 +2,21 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **1.3.0**. The same sources also
-build for x86_64 Linux (X11/XWayland) and x86_64 Windows (10 1903+ / Server 2022);
-see [Linux and Windows](#linux-and-windows) and [Release builds](#release-builds-verilib).
+native desktop widgets. The current version is **0.7** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`;
+earlier releases were numbered 1.0.x and 1.3.0). The same sources also build for x86_64
+Linux and x86_64 Windows; see [Linux](#linux), [Windows](#windows) and
+[Release builds](#release-builds-verilib).
 
 Repository: [metegmark/LeanEdit](https://github.com/metegmark/LeanEdit).
 Read the [user guide and verification report](LeanEdit.pdf), especially
 Sections 3.2–3.6 for what is proved and what remains open.
 
-## Download the Mac app
+## Download
 
-**[LeanEdit 1.3.0 for Mac — Apple silicon](RELEASES/LeanEdit-AppleSilicon.zip)**
-
-Requires macOS 14 or later. Open the ZIP link above and click **Download raw file**
-on GitHub. Unzip the download and open `LeanEdit.app`.
-Sign into GitHub with access to this private repository to download it.
-
-The app ZIP and checksum are in the **[RELEASES folder](RELEASES/)** shown in
-the repository file listing above. This folder is the only place we publish app
-packages on GitHub.
+Signed app downloads, with their checksums and certificate, are on the store page,
+[veriapps.org/apps/leanedit](https://veriapps.org/apps/leanedit). Requires macOS 14
+or later on Apple silicon. Unzip the download and move `LeanEdit.app` to Applications.
+This repository holds only what is needed to build and verify LeanEdit.
 
 ## Features
 
@@ -38,19 +34,23 @@ RAM or establish whole-application crash freedom.
 ## Source layout and dependency layers
 
 All project source lives under `SRC/`. Lean files are confined to the three
-subdirectories of `SRC/LEAN/` below. Root build commands and manual sources are
-convenience symlinks; their real files are in `SRC/BUILD/` and `SRC/DOC/`.
-Generated files, external runtime dependencies and preserved history are separate.
+subdirectories of `SRC/LEAN/` below. The root holds only configuration
+(`lean-toolchain`, `veriapps-build.toml`), generated files (`specs.csv`,
+`verification.json`, `LeanEdit.pdf`, `RELEASES/`), `LICENSE`, this README and
+`vendor/`, where a local build looks for the Tcl/Tk runtime (not in Git).
+`lean-toolchain` is also in `SRC/LEAN/`, beside the Lake project; `check_proofs.py`
+requires the two to be identical.
 
 | Path | Contents and allowed dependencies |
 | --- | --- |
 | `SRC/LEAN/CODE/` | Implementation; imports neither SPEC nor PROOF |
-| `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | Primary guarantees, grouped into Security, Privacy, Stability and Correctness |
-| `SRC/LEAN/SPEC/SECONDARY_SPECS/` | Supporting contracts and shared vocabulary, grouped into the same four categories |
+| `SRC/LEAN/SPEC/SPECS_FOR_HUMANS/` | Primary guarantees, grouped into Privacy & Security, Stability and Correctness |
+| `SRC/LEAN/SPEC/SECONDARY_SPECS/` | Supporting contracts and shared vocabulary, grouped into the same three categories |
 | `SRC/LEAN/PROOF/` | Proofs and proof-only lemmas; imports SPEC and CODE |
 | `SRC/LEAN/TCL/` | Widget/clipboard policy and its tests; inside the Lake project because CODE includes them with `include_str` |
 | `SRC/NATIVE/` | C bridge and vendored Tcl headers/license notices |
 | `SRC/BUILD/` | Build, verification and test scripts |
+| `SRC/TOOLS/` | `specs_csv.py`, which generates `specs.csv` from the primary specifications |
 | `SRC/LAUNCH/`, `SRC/ASSETS/` | Launchers and icon source |
 | `SRC/DOC/` | Manual source and supplementary documentation |
 | `verification.json` | Specification-to-proof inventory and source fingerprints |
@@ -58,11 +58,13 @@ Generated files, external runtime dependencies and preserved history are separat
 Start with [the specification catalogue and its explicit limitations](SRC/LEAN/SPEC/README.md).
 The top-level folders are `SPECS_FOR_HUMANS/` (18 primary promises) and
 `SECONDARY_SPECS/` (74 supporting statements plus shared vocabulary). Each contains
-`Security/`, `Privacy/`, `Stability/` and `Correctness/`. Their
+`Privacy & Security/`, `Stability/` and `Correctness/`. Their
 `/--PRIMARY SPEC` and `/--SECONDARY SPEC` markers are enforced by the checker.
 The 43 former primary specs are consolidated into 18 guarantees using 14 exact
-conjunctions and four unchanged primary statements. All 78 original proposition
-bodies and proofs are preserved, with merged components now internal contracts.
+conjunctions and four unchanged primary statements. 77 of the 78 original proposition
+bodies are unchanged, with merged components now internal contracts; one,
+`invalid_utf8_rejected`, was strengthened on 16 December 2026 to cover the app's own
+decoder (recorded in `SRC/LEAN/SPEC/catalogue.json`).
 The checker enforces the preservation catalogue and CSV/source agreement.
 SPEC imports no project proofs;
 `verification.json` records each statement's category and kind.
@@ -74,10 +76,9 @@ Three Lake libraries enforce the intended separation:
 
 ```sh
 cd SRC/LEAN
-lake build LeanEditCode    # implementation only
+lake build LeanEditCode    # default target: implementation only
 lake build LeanEditSpec    # statements, without project proofs
 lake build LeanEditProof   # all proof modules and the axiom audit
-lake build                 # all three (the default targets, which VeriLib certifies)
 ```
 
 The native app builder compiles only `CODE/LeanEdit.lean` and the C bridge. It
@@ -103,7 +104,7 @@ Provide `vendor/tcltk-9.0.4/` containing `libtcl9.0.dylib`, `libtcl9tk9.0.dylib`
 The completed app bundles these dependencies and needs no build tools to run.
 
 ```sh
-python3 rebuild.py
+python3 SRC/BUILD/rebuild.py
 ```
 
 This runs process-guard tests, compiles Lean and C, runs native tests, signs and
@@ -116,14 +117,13 @@ replace a running app or treat unavailable process inspection as proof it stoppe
 To create a separate app without replacing an existing one:
 
 ```sh
-python3 rebuild.py --stage-only
+python3 SRC/BUILD/rebuild.py --stage-only
 ```
 
 The new release path is recorded in `.leanedit-build/last-staged-release.txt`.
 The normal output is `dist/LeanEdit.app`, with `Open LeanEdit.command`,
 `Diagnose LeanEdit.command` and `LeanEdit-AppleSilicon.zip` beside it.
-The prepared 1.3.0 workspace release is in `dist/LeanEdit-1.3.0/`; older apps
-remain untouched when process inspection is unavailable.
+Older apps in `dist/` remain untouched when process inspection is unavailable.
 
 To override the runtime or toolchain for an app-only build:
 
@@ -135,9 +135,11 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 1.3.0 passes **162 native assertions**, **9 process-guard tests** and
+Version 0.7 passes **160 native assertions**, **9 process-guard tests** and
 **92 specification/proof checks**: 18 primary guarantees and 74 supporting
-contracts, including all 78 previously established propositions.
+contracts, including all 78 previously established propositions (one of them
+strengthened, see above). A certificate that counts every Lean theorem shows more than 92: the proof files also
+contain 11 helper lemmas (103 theorems in all at this commit).
 The checker first compiles CODE alone, then SPEC with no proof artifacts, then
 checks that every named specification has its matching proof and permitted axioms.
 The proofs cover selected editor operations, not the complete native executable.
@@ -156,7 +158,8 @@ swap, crash reports, native dialogs, cloud sync or other programs.
 
 Preferences live at
 `~/Library/Preferences/local.productivity.LeanEdit.preferences`
-(Linux: `~/.config/leanedit.preferences`; Windows: `%APPDATA%\LeanEdit.preferences`).
+(Linux: `~/.config/leanedit.preferences`; Windows: `%USERPROFILE%\.config\leanedit.preferences`,
+or below `HOME` when that variable is set).
 Turning persistence OFF writes OFF once while the previous setting is ON, then
 suppresses subsequent preference writes, including after restart. Enabling it
 explicitly permits writing again. A failed transition shows an error; the current
@@ -168,6 +171,7 @@ Print remain blocked. Opt-in test/benchmark modes use synthetic temporary files.
 
 ```sh
 python3 SRC/BUILD/check_proofs.py
+python3 SRC/TOOLS/specs_csv.py --check
 python3 SRC/BUILD/build_document.py
 ```
 
@@ -179,49 +183,58 @@ Terminal against the app you just built; it opens windows and uses the clipboard
 dist/LeanEdit.app/Contents/MacOS/LeanEdit --gui-self-test
 ```
 
-## Linux and Windows
+## Linux
 
-The Lean code keeps every platform difference behind `System.Platform.isOSX` /
-`isWindows` branches (`onMac`, `onWindows`); no specification or proof changes.
-The C bridge has POSIX (macOS, Linux) and Win32 implementations of the same
-functions. On both platforms shortcuts use Control and menus show `Ctrl+`.
+The same sources build for x86_64 Linux (X11; Wayland through XWayland). The Lean
+code keeps the platform differences behind `onMac` (`System.Platform.isOSX`); no
+specification or proof changes. On Linux shortcuts use Control only and menus show
+`Ctrl`, the editor font is the first installed of Adwaita Mono, DejaVu Sans Mono,
+Noto Sans Mono, Liberation Mono, Ubuntu Mono and Cascadia Mono, clipboard text is
+read as UTF8_STRING, Cancel stops the shell command's whole process group, and Print
+opens the preview with `xdg-open`. In Local mode, network and FUSE file systems
+(NFS, SMB/CIFS, AFS, Coda, Ceph, Lustre, 9P, NCP, sshfs/rclone/GVfs) count as remote.
 
-- **Linux** (x86_64, X11; Wayland through XWayland): `dist/LeanEdit/` with
-  `bin/LeanEdit`, the bundled Tcl/Tk in `lib/`, script libraries in
-  `share/leanedit/`, a `.desktop` file and the icon. The editor font is the first
-  installed of Adwaita Mono, DejaVu Sans Mono, Noto Sans Mono, Liberation Mono,
-  Ubuntu Mono and Cascadia Mono; clipboard text is read as UTF8_STRING. In Local
-  mode, network and FUSE file systems (NFS, SMB/CIFS, AFS, Coda, Ceph, Lustre, 9P,
-  NCP, sshfs/rclone/GVfs) count as remote volumes. Print opens the preview with
-  `xdg-open`.
-- **Windows** (x86_64): `dist/LeanEdit/` with `LeanEdit.exe`, `tcl90.dll`,
-  `tcl9tk90.dll`, script libraries in `lib\` and `licenses\`. The editor font is
-  Cascadia Mono or Consolas; shell commands run with `cmd.exe /d /s /c`; Cancel ends
-  the whole process tree. Files are read through handles (regular disk files only;
-  UNC paths and network drives are remote volumes in Local mode); saves resolve
-  links with `GetFinalPathNameByHandleW` and replace the file with `ReplaceFileW`
-  (keeping its attributes and ACL) or `MoveFileExW` for a new file. Print opens the
-  preview in the default browser. `LeanEdit.exe` is a GUI program; started from a
-  console it attaches to it, so `LeanEdit.exe --self-test | more` shows the report.
-
-Each package carries a short `README.txt` for its own system, from
-`SRC/DOC/README-linux.txt` and `SRC/DOC/README-windows.txt`; the full release
-notes stay in `SRC/DOC/README.txt`.
-
-To build by hand, give `SRC/BUILD/build.py` a Lean 4.35.0-rc3 toolchain and a
-Tcl/Tk 9.0.4 install prefix built from the official sources (Linux:
-`./configure --prefix=... --disable-zipfs` in `tcl9.0.4/unix`, then `--enable-xft`
-in `tk9.0.4/unix`):
+`build.py` makes `dist/LeanEdit/` (`bin/LeanEdit`, the bundled Tcl/Tk in `lib/`,
+script libraries in `share/leanedit/`, a `.desktop` file and the icon) from a Lean
+4.35.0-rc3 toolchain and a Tcl/Tk 9.0.4 prefix built from the official sources
+(`./configure --prefix=... --disable-zipfs` in `tcl9.0.4/unix`, then also
+`--enable-xft` in `tk9.0.4/unix`):
 
 ```sh
-python3 SRC/BUILD/build.py --toolchain ~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3 --tk-bundle /path/to/tcltk   # Linux
-python SRC\BUILD\build.py --toolchain C:\lean --tk-bundle C:\tcltk --mingw-sysroot C:\msys64\clang64             # Windows
+python3 SRC/BUILD/build.py --toolchain ~/.elan/toolchains/leanprover--lean4---v4.35.0-rc3 --tk-bundle /path/to/tcltk
 ```
+
+The VeriApps release build for Linux is the `[build]` section of `veriapps-build.toml`.
+
+## Windows
+
+The same sources build for x86_64 Windows (10 version 1903 or later, Server 2022).
+`SRC/NATIVE/bridge.c` has Win32 versions of the file, process and main-thread functions;
+no specification or proof changes. The result is `dist/LeanEdit/`: `LeanEdit.exe`,
+`tcl90.dll`, `tcl9tk90.dll`, script libraries in `lib\` and `licenses\`.
+
+- Shortcuts use Control; the editor font is Cascadia Mono, Consolas or Lucida Console.
+- Files are read through handles: regular disk files only, and UNC paths and network
+  drives count as remote in Local mode. A save resolves links, writes a temporary file
+  beside the target and swaps it in with `ReplaceFileW` (which keeps attributes and the
+  ACL), or `MoveFileExW` for a new file.
+- The Lean code starts programs by their POSIX names. On Windows `editor_process_spawn`
+  in `bridge.c` runs `/bin/sh -c COMMAND` as `cmd.exe /d /s /c "COMMAND"` and `xdg-open`
+  as `explorer.exe`, which opens the print preview in the default browser. Cancel ends
+  the command's whole process tree. Shell commands are therefore `cmd.exe` commands, and
+  their output must be UTF-8, as on the other systems: use `chcp 65001 >nul & ...` for a
+  command that writes non-ASCII text in the console code page.
+- `LeanEdit.exe` is a GUI program. Started from a console it attaches to it, so
+  `LeanEdit.exe --self-test | more` shows the test report.
+- The program is not Authenticode-signed and has no icon of its own yet.
+
+The VeriApps release build is `[platform.windows-x86_64]` in `veriapps-build.toml`; it runs
+`SRC/BUILD/release_windows.ps1`, which builds everything from pinned sources.
 
 ## Release builds (VeriLib)
 
 Every downloadable package is built by VeriLib from the tagged commit, not taken
-from `RELEASES/`. `veriapps-build.toml` is the recipe: it names every third-party
+from this repository. `veriapps-build.toml` is the recipe: it names every third-party
 input by version and SHA-256 (never by URL), and VeriLib builds each platform twice
 offline and publishes only when both runs give identical bytes. Each build first
 runs `SRC/BUILD/check_proofs.py` and requires the regenerated `verification.json`

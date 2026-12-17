@@ -26,8 +26,7 @@
 
   SOURCE_DATE_EPOCH must be set (VeriLib sets it to the commit time); without it
   the script uses the time of the source tree's git HEAD when git is available.
-  The work directory is part of the build environment (Tcl records its install
-  prefix in tcl90.dll); use the same -Work to reproduce a build byte for byte.
+  The zip does not depend on -Work or on where the sources are.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File SRC\BUILD\release_windows.ps1 -Deps C:\deps -Out C:\out
@@ -154,7 +153,8 @@ Step 'Copying the source tree'
 $Src = Join-Path $Work 'src'
 Copy-Tree (Join-Path $Source 'SRC') (Join-Path $Src 'SRC')
 # specs.csv: check_proofs.py checks it against the primary specifications when present.
-foreach ($file in 'verification.json', 'specs.csv', 'LICENSE', 'README.md') {
+# lean-toolchain: check_proofs.py requires it to match SRC\LEAN\lean-toolchain.
+foreach ($file in 'verification.json', 'specs.csv', 'lean-toolchain', 'LICENSE', 'README.md') {
     if (Test-Path (Join-Path $Source $file)) { Copy-Item (Join-Path $Source $file) $Src }
 }
 

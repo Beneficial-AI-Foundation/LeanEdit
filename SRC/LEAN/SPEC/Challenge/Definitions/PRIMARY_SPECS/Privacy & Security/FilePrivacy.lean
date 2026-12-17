@@ -1,5 +1,5 @@
 import CODE.LeanEdit
-import SPEC.SECONDARY_SPECS.Privacy.FilePrivacy
+import SPEC.SECONDARY_SPECS.«Privacy & Security».FilePrivacy
 
 /-!
 # 4. File-write privacy: only authorized saves and settings persistence

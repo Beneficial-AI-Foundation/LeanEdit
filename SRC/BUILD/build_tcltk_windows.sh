@@ -8,8 +8,7 @@
 #
 # Installs into <work dir>/tcltk (bin/tcl90.dll, bin/tcl9tk90.dll,
 # lib/libtcl90.dll.a, lib/libtcl9tk90.dll.a, lib/tcl9.0, lib/tk9.0, lib/tcl9).
-# The work directory is part of the build environment: Tcl records its install
-# prefix in tcl90.dll (::tcl::pkgconfig), so keep it fixed for identical output.
+# The DLLs do not depend on <work dir>: see the CFG_ paths below.
 set -euo pipefail
 tcl_archive=$1
 tk_archive=$2
@@ -25,7 +24,7 @@ rm -rf "$work"/tcl/pkgs/*
 
 # No build paths in __FILE__ strings, no link time in the PE headers.
 native_work=$(cygpath -m "$work")
-export CC="clang -ffile-prefix-map=$native_work=/build"
+export CC="clang -ffile-prefix-map=$native_work=build"
 export RC=windres
 link_flags='-Wl,--no-insert-timestamp -Wl,--build-id=none'
 
@@ -40,6 +39,12 @@ sed -i \
     -e "s/ \$(shell \$(CYGPATH) '\${ZLIB_DIR_NATIVE}\/win64\/libz.dll.a') \$(shell \$(CYGPATH) '\${TOMMATH_DIR_NATIVE}\/win64\/libtommath.dll.a')//" \
     -e 's/^TCL_OBJS = \${GENERIC_OBJS} \${WIN_OBJS} *$/TCL_OBJS = ${GENERIC_OBJS} ${WIN_OBJS} ${ZLIB_OBJS} ${TOMMATH_OBJS}/' \
     Makefile
+# Tcl records its install folders in tcl90.dll (::tcl::pkgconfig; LeanEdit does not
+# use them, the app sets TCL_LIBRARY). Record a fixed path instead of the build folder.
+sed -E -i 's#(-DCFG_(INSTALL|RUNTIME)_([A-Z]+)DIR="\\")\$\([^)]*\)#\1C:/tcltk/\3#' Makefile
+if grep -E 'DCFG_(INSTALL|RUNTIME)_[A-Z]+DIR=' Makefile | grep -v 'C:/tcltk/'; then
+    echo 'Tcl would record the build folder' >&2; exit 1
+fi
 grep -q 'TCL_WITH_INTERNAL_ZLIB' Makefile
 grep -q '^TCL_OBJS = .*ZLIB_OBJS.*TOMMATH_OBJS' Makefile
 make -j"$jobs" LDFLAGS_OPTIMIZE="$link_flags"

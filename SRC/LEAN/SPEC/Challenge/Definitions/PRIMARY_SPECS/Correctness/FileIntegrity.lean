@@ -31,12 +31,15 @@ def unedited_document_roundtrip : Prop :=
   unchanged_reload_io
 
 /--PRIMARY SPEC
-When interpreting file contents as text, the app rejects anything that breaks the rules
-of UTF-8, the standard text-file format it uses.
+When opening a file, the app rejects contents that break the rules of UTF-8, the
+standard text-file format it uses, whether or not they start with the optional format
+label. It reports "This file is not valid UTF-8. Nothing was changed." and creates no
+document. This assumes the file's contents were read correctly.
 -/
 def invalid_utf8_rejected : Prop :=
-  ∀ (bytes : ByteArray) (_h : ¬ bytes.IsValidUTF8),
-    String.fromUTF8? bytes = none
+  ∀ (path : String) (bytes : ByteArray) (_h : ¬ bytes.IsValidUTF8),
+    decodeDocument path (some bytes) =
+      throw (IO.userError "This file is not valid UTF-8. Nothing was changed.")
 
 /--PRIMARY SPEC
 When there is no input file, the document reader creates an empty document with the

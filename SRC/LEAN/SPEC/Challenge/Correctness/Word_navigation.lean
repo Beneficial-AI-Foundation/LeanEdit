@@ -1,4 +1,4 @@
-import Challenge.Definitions.SPECS_FOR_HUMANS.Correctness.Navigation
+import Challenge.Definitions.PRIMARY_SPECS.Correctness.Navigation
 
 namespace LeanEditProofs
 

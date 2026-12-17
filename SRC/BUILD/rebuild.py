@@ -25,7 +25,7 @@ def main():
     # The private conversation record is local to the workspace, not published.
     has_conversation = (ROOT / 'answers.tex').is_file()
     if has_conversation:
-        commands.append(['build_answers.py'])
+        commands.append(['SRC/BUILD/build_answers.py'])
     for command in commands:
         print('+', sys.executable, *command, flush=True)
         subprocess.run([sys.executable, *command], cwd=ROOT, env=env, check=True)
