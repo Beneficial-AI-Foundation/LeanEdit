@@ -204,6 +204,10 @@ functions. On both platforms shortcuts use Control and menus show `Ctrl+`.
   preview in the default browser. `LeanEdit.exe` is a GUI program; started from a
   console it attaches to it, so `LeanEdit.exe --self-test | more` shows the report.
 
+Each package carries a short `README.txt` for its own system, from
+`SRC/DOC/README-linux.txt` and `SRC/DOC/README-windows.txt`; the full release
+notes stay in `SRC/DOC/README.txt`.
+
 To build by hand, give `SRC/BUILD/build.py` a Lean 4.35.0-rc3 toolchain and a
 Tcl/Tk 9.0.4 install prefix built from the official sources (Linux:
 `./configure --prefix=... --disable-zipfs` in `tcl9.0.4/unix`, then `--enable-xft`

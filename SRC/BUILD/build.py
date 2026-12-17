@@ -281,7 +281,8 @@ def build_linux(parser, options, toolchain, prefix):
     shutil.copy2(toolchain / 'LICENSES', licenses / 'Lean-dependencies.txt')
     for name in ('Tcl-license.terms', 'Tk-license.terms'):
         shutil.copy2(SOURCE / 'NATIVE/vendor' / name, licenses / name)
-    shutil.copy2(SOURCE / 'DOC/README.txt', resources / 'README.txt')
+    # A short README for this system; the full notes (DOC/README.txt) start with the Mac app.
+    shutil.copy2(SOURCE / 'DOC/README-linux.txt', resources / 'README.txt')
     run(binaries / 'LeanEdit', '--self-test')
     if options.gui_test:
         run(binaries / 'LeanEdit', '--gui-self-test')
@@ -446,7 +447,8 @@ def build_windows(parser, options, toolchain, prefix):
         for item in sorted(crt.iterdir()):
             if item.is_file():
                 shutil.copy2(item, licenses / ('mingw-w64-' + item.name))
-    shutil.copy2(SOURCE / 'DOC/README.txt', tree / 'README.txt')
+    # A short README for this system; the full notes (DOC/README.txt) start with the Mac app.
+    shutil.copy2(SOURCE / 'DOC/README-windows.txt', tree / 'README.txt')
     # A GUI-subsystem program: collect its output through pipes.
     for flag in ['--self-test'] + (['--gui-self-test'] if options.gui_test else []):
         print('+', tree / 'LeanEdit.exe', flag, flush=True)
