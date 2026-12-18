@@ -291,6 +291,12 @@ def delimiter (text : String) (offset : Nat) : Option Nat := Id.run do
   if offset ≥ a.size then return none
   let c := a[offset]!
   if ['"','\'','`','/','\\'].contains c then
+    -- An odd number of the same quote before it means this one closes a string (#28).
+    let before := ((List.range offset).filter (fun i => a[i]! == c)).length
+    if before % 2 == 1 then
+      for i in (List.range offset).reverse do
+        if a[i]! == c then return some i
+      return none
     for i in [offset+1:a.size] do
       if a[i]! == c then return some i
     return none
@@ -378,6 +384,10 @@ structure Window where
   job : Option ShellJob := none
   /-- Name shown for a window that is not a file yet, e.g. "Keyboard Shortcuts". -/
   title : String := ""
+  /-- Rows and columns of a rectangular selection, so short rows still count (#25). -/
+  rectangle : Option (Nat × Nat × Nat × Nat) := none
+  /-- Size and modification time of the file at the last check (#41). -/
+  stamp : String := ""
   deriving Inhabited
 
 initialize windows : IO.Ref (Array Window) ← IO.mkRef #[]
@@ -426,11 +436,18 @@ def ranges (id : String) : IO (Array (String × String)) := do
   return ((List.range (values.size/2)).map fun i => (values[2*i]!,values[2*i+1]!)).toArray
 def selected (id : String) : IO String := do
   let mut result := []
+  let rectangle := (← getWindow id).rectangle
+  if let some (top,bottom,left,right) := rectangle then
+    if (← textCall id #["tag","ranges","rectsel"]) != "" then
+      -- Every row of the rectangle, also those too short to reach it (#25).
+      for row in [top:bottom+1] do
+        result := result ++ [← textCall id #["get",s!"{row}.{left}",s!"{row}.{right}"]]
+      return join result
   for (a,b) in ← ranges id do result := result ++ [← textCall id #["get",a,b]]
   return join result
 def deselect (id : String) : IO Unit := do
   for tag in #["sel","rectsel"] do textCmd id #["tag","remove",tag,"1.0","end"]
-  change id fun w => {w with anchor:=""}
+  change id fun w => {w with anchor:="",rectangle:=none}
 /-- Text from the clipboard, shell output or a shortcut uses LF line endings in the
     editor, as an opened file does: a carriage return could not be saved (#37). -/
 def plainNewlines (value : String) : String := value.replace "\r\n" "\n" |>.replace "\r" "\n"
@@ -472,7 +489,7 @@ def ensureShowable (doc : Document) : IO Unit :=
 def install (id : String) (doc : Document) : IO Unit := do
   ensureShowable doc
   clearNotice id
-  change id fun w => {w with doc,seen:=doc.original,unavailable:=false}
+  change id fun w => {w with doc,seen:=doc.original,unavailable:=false,stamp:=""}
   textCmd id #["delete","1.0","end"]
   textCmd id #["insert","1.0",doc.text]
   textCmd id #["edit","reset"]
@@ -562,7 +579,7 @@ def save (id : String) (saveAs := false) : IO Bool := do
         | "reload" => cmd #["after","idle",← actionScript id #["revert"]]; return false
         | _ => return false
       else throw e
-  change id fun current => {current with doc,seen:=doc.original,unavailable:=false}
+  change id fun current => {current with doc,seen:=doc.original,unavailable:=false,stamp:=""}
   clearNotice id
   updateStatus id
   return true
@@ -583,7 +600,9 @@ def confirmDiscard (id : String) : IO Bool := do
 def reload (id : String) (manual := true) : IO Unit := do
   let w ← getWindow id
   if w.doc.path == "" then return
-  if manual && (← dirty id) && (← message id "Revert" "Discard unsaved changes and reload?" "yesno") != "yes" then return
+  -- Ask only when there is something to lose: (← …) inside && would always ask (#20).
+  if manual && (← dirty id) then
+    if (← message id "Revert" "Discard unsaved changes and reload?" "yesno") != "yes" then return
   let doc ← openDocument w.doc.path
   if doc.original.isNone then throw <| IO.userError "File no longer exists. Your open text has been kept."
   let cursor ← textCall id #["index","insert"]
@@ -671,6 +690,8 @@ def selectTo (id target : String) (rect := false) : IO Unit := do
     withBudget (max (number a[0]!) (number b[0]!) - min (number a[0]!) (number b[0]!) + 1) maxMatches (pure ())
     for row in [min (number a[0]!) (number b[0]!):max (number a[0]!) (number b[0]!)+1] do
       textCmd id #["tag","add","rectsel",s!"{row}.{min (number a[1]!) (number b[1]!)}",s!"{row}.{max (number a[1]!) (number b[1]!)}"]
+    change id fun current => {current with rectangle:=some (min (number a[0]!) (number b[0]!),
+      max (number a[0]!) (number b[0]!),min (number a[1]!) (number b[1]!),max (number a[1]!) (number b[1]!))}
   else
     let forwards := truth (← textCall id #["compare",anchor,"<",target])
     textCmd id #["tag","add","sel",if forwards then anchor else target,if forwards then target else anchor]
@@ -736,7 +757,8 @@ def replaceMatches (id : String) (all := false) (backwards := false) : IO Unit :
       if first == "" then break
       let count ← tk #["set",id++"_length"]
       cursor ← textCall id #["index",first++"+"++count++"c"]
-      withBudget (hits.size + 1) maxMatches (pure ())
+      if hits.size + 1 > maxMatches then
+        throw <| IO.userError "There are more than 10,000 matches. Replace All handles at most 10,000 at a time, so nothing was replaced. Search for a longer, more specific text, or replace in smaller steps."
       hits := hits.push (first,cursor)
   else if (← selected id) == w.query then hits ← ranges id
   let size := (← contents id).utf8ByteSize
@@ -818,6 +840,10 @@ def transform (id action : String) (arg := "") : IO Unit := do
     first ← textCall id #["index",first++" linestart"]
     if !rs.isEmpty && (last.splitOn ".")[1]! == "0" then last ← textCall id #["index",last++"-1c"]
     last ← textCall id #["index",last++" lineend"]
+  if action == "fill_paragraph" && !rs.isEmpty && (last.splitOn ".")[1]! == "0" &&
+      truth (← textCall id #["compare",first,"<",last]) then
+    -- A whole-line selection ends at the start of the next line; keep that line break (#19).
+    last ← textCall id #["index",last++"-1c"]
   if action == "fill_paragraph" && rs.isEmpty then
     let lines := (← contents id).splitOn "\n" |>.toArray
     let mut row := number ((← textCall id #["index","insert"]).splitOn ".")[0]! - 1
@@ -835,6 +861,10 @@ def transform (id action : String) (arg := "") : IO Unit := do
     else if action == "change_case" then if truth arg then value.toLower else value.toUpper
     else fillText value
   textCmd id #["edit","separator"]; textCmd id #["replace",first,last,replacement]; textCmd id #["edit","separator"]
+  -- Keep the shifted lines selected, so the next Shift moves the same block (#47).
+  if action == "shift_indent" && !rs.isEmpty then
+    deselect id
+    textCmd id #["tag","add","sel",first,s!"{first}+{replacement.length}c"]
 
 def matchBracket (id : String) (extend : Bool) : IO Unit := do
   let text ← contents id
@@ -932,6 +962,8 @@ def startShell (id command : String) (filter inline : Bool) : IO Unit := do
   if w.job.isSome then alert id "Shell" "A command is already running. Cancel it first."; return
   let rs ← ranges id
   if filter && rs.size != 1 then alert id "Filter Selection" "Select one continuous range first."; return
+  if !filter && !inline && (← windows.get).size >= maxWindows then
+    throw <| IO.userError "Execute Command shows its output in a new window, and 4 windows are already open. Close one first. The command was not run."
   let input ← if filter then selected id else pure ""
   let (child,task) ← launchShell command input (if w.doc.path == "" then none else (System.FilePath.mk w.doc.path).parent)
   let before ← contents id
@@ -940,39 +972,54 @@ def startShell (id command : String) (filter inline : Bool) : IO Unit := do
   feedback id "Shell command running…"
   cmd #["after","100",← actionScript id #["pollshell"]]
 
+/-- A bar above the text, not a modal dialog: a dialog took the focus while the
+    user was typing, and the next keystrokes were lost (WIN-2, #38). The text wraps,
+    so it is never cut off beside the buttons (#48). -/
+def showNotice (id text : String) (buttons : Array (String × String × String)) : IO Unit := do
+  let bar := id++".notice"
+  clearNotice id
+  cmd #["frame",bar,"-background","#fff3c4"]
+  cmd #["label",bar++".text","-background","#fff3c4","-anchor","w","-justify","left","-text",text]
+  -- Packed from the right: the last button listed is the rightmost.
+  for (name,label,action) in buttons.toList.reverse do
+    cmd #["button",bar++"."++name,"-text",label,"-command",s!"destroy {bar}; "++action]
+    cmd #["pack",bar++"."++name,"-side","right","-padx","4","-pady","3"]
+  cmd #["pack",bar++".text","-side","left","-fill","x","-expand","1","-padx","8"]
+  cmd #["bind",bar++".text","<Configure>","%W configure -wraplength [expr {max(100,%w-4)}]"]
+  cmd #["pack",bar,"-before",id++".frame","-fill","x"]
+  cmd #["bell"]
+
+/-- Size and modification time; the file is read only when they change (#41). -/
+def fileStamp (path : String) : IO String := do
+  try
+    let m ← (System.FilePath.mk path).metadata
+    return s!"{m.byteSize} {m.modified.sec} {m.modified.nsec}"
+  catch _ => return ""
+
 def checkExternal (id : String) : IO Unit := do
   let w ← getWindow id
   if w.doc.path == "" || w.busy || (← tk #["grab","current",id]) != "" then return
+  let stamp ← fileStamp w.doc.path
+  if stamp != "" && stamp == w.stamp && !w.unavailable then return
   change id fun c => {c with busy:=true}
   try
     let current ← readOptional w.doc.path
     if current.isNone then
       if w.doc.original.isSome && !w.unavailable then
         change id fun c => {c with unavailable:=true}
-        alert id "File unavailable" "The file is no longer available. Your open text has been kept."
+        showNotice id "The file is no longer available (deleted, moved or renamed by another program). Your open text has been kept; Save writes it again." #[("ok","OK","")]
       return
-    change id fun c => {c with unavailable:=false}
+    change id fun c => {c with unavailable:=false,stamp}
     if current == w.seen then return
     change id fun c => {c with seen:=current}
     if current == w.doc.original then return
-    -- A bar above the text, not a modal dialog: a dialog took the focus while the
-    -- user was typing, and the next keystrokes were lost (WIN-2). Reload goes through
-    -- Revert, which still asks before discarding unsaved changes.
-    let bar := id++".notice"
-    clearNotice id
-    cmd #["frame",bar,"-background","#fff3c4"]
-    cmd #["label",bar++".text","-background","#fff3c4","-anchor","w","-justify","left",
-      "-text","This file was changed by another program. Reload it, or keep your version (Save will ask before replacing the other one)."]
-    cmd #["button",bar++".reload","-text","Reload","-command",s!"destroy {bar}; "++(← actionScript id #["revert"])]
-    cmd #["button",bar++".keep","-text","Keep My Version","-command","destroy "++bar]
-    cmd #["pack",bar++".keep",bar++".reload","-side","right","-padx","4","-pady","3"]
-    cmd #["pack",bar++".text","-side","left","-fill","x","-expand","1","-padx","8"]
-    cmd #["pack",bar,"-before",id++".frame","-fill","x"]
-    cmd #["bell"]
+    -- Reload goes through Revert, which still asks before discarding unsaved changes.
+    showNotice id "This file was changed by another program. Reload it, or keep your version: Save will ask before replacing the other one."
+      #[("reload","Reload",← actionScript id #["revert"]),("keep","Keep My Version","")]
   catch e =>
     if !w.unavailable then
       change id fun c => {c with unavailable:=true}
-      alert id "File unavailable" (toString e++"\nYour open text has been kept.")
+      showNotice id (toString e++" Your open text has been kept.") #[("ok","OK","")]
   finally change id fun c => {c with busy:=false}
 
 -- Classic bindings retained from the original editor.
@@ -1342,6 +1389,8 @@ def newWindowHeight : IO Nat := do
   return max 300 (min 700 (screen - 200))
 
 def newWindow (doc : Document := {}) : IO String := do
+  if (← windows.get).size >= maxWindows then
+    throw <| IO.userError "LeanEdit can have at most 4 windows open. Close one first."
   withBudget ((← windows.get).size + 1) maxWindows (pure ())
   withBudget doc.text.utf8ByteSize maxTextBytes (pure ())
   serial.modify (·+1)
@@ -1352,7 +1401,7 @@ def newWindow (doc : Document := {}) : IO String := do
   cmd #["frame",id++".frame"]; cmd #["pack",id++".frame","-fill","both","-expand","1"]
   cmd #["grid","rowconfigure",id++".frame","0","-weight","1"]
   cmd #["grid","columnconfigure",id++".frame","0","-weight","1"]
-  cmd #["text",pane,"-undo","1","-maxundo","8","-wrap","none","-font",← monoFont 13,"-background","#fffff4",
+  cmd #["text",pane,"-undo","1","-maxundo","100","-wrap","none","-font",← monoFont 13,"-background","#fffff4",
     "-foreground","#171717","-insertbackground","#171717","-exportselection","0","-selectbackground","#9ac7ef",
     "-selectforeground","#171717","-inactiveselectbackground","#9ac7ef","-padx","8","-pady","6"]
   cmd #["grid",pane,"-row","0","-column","0","-sticky","nsew"]
@@ -1389,8 +1438,8 @@ def newWindow (doc : Document := {}) : IO String := do
   return id
 
 def openFile (id path : String) : IO String := do
-  let doc ← openDocument path
-  ensureShowable doc
+  let doc ← tryCatch (do let doc ← openDocument path; ensureShowable doc; pure doc)
+    fun e => throw <| IO.userError s!"{path}: {e}"
   if let some existing := (← windows.get).find? (·.doc.path == doc.path) then
     activateWindow existing.id; return existing.id
   let w ← getWindow id
@@ -1531,6 +1580,13 @@ def printTextWithMode (localOnly : Bool) (id : String) : IO Unit := withExport l
 def printText (id : String) : IO Unit := do
   printTextWithMode (← localMode.get) id
 
+/-- `~` and `~/…` name the home folder, as in a shell (#34). -/
+def expandHome (path : String) : IO String := do
+  if path != "~" && !path.startsWith "~/" && !(onWindows && path.startsWith "~\\") then return path
+  let home ← if onWindows then IO.getEnv "USERPROFILE" else IO.getEnv "HOME"
+  let some home := home | return path
+  return home ++ charSlice path 1 path.length
+
 def dispatch (id action : String) (args : Array String) : IO Unit := do
   let a := args[0]?.getD ""
   let b := args[1]?.getD ""
@@ -1540,8 +1596,9 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
   | "limits_help" => alert id "Local mode and limits" "Local mode is on at startup. Shell and Print are blocked; copy/paste uses a private LeanEdit clipboard. File contents are restricted to local volumes. Other apps and cloud-sync services remain outside this control.\n\nSave preference file is ON by default. Only wrapping, status visibility, font size and this switch are stored. Turning it OFF remembers OFF once, then stops preference writes until re-enabled. No automatic document backups or startup logs are written.\n\nLimits: 16 MiB per file, 8 MiB of editable text, 4 document windows, 2 panes each. Older undo history is discarded at the 8 MiB budget. Oversized input is refused without truncating the file."
   | "toggle_local" =>
     let enabled := truth (← tk #["set","::leanedit::localChoice"])
-    if !enabled && (← message id "Turn off Local mode?" "Shell commands, system clipboard and Print can export document data. Local mode cannot control other apps or cloud-sync services. Allow exports for this session?" "yesno") != "yes" then
-      cmd #["set","::leanedit::localChoice","1"]
+    let allowed ← if enabled then pure true else do
+      pure <| (← message id "Turn off Local mode?" "Shell commands, system clipboard and Print can export document data. Local mode cannot control other apps or cloud-sync services. Allow exports for this session?" "yesno") == "yes"
+    if !allowed then cmd #["set","::leanedit::localChoice","1"]
     else setLocalMode enabled
     refreshExportMenus
   | "toggle_save_preferences" =>
@@ -1600,6 +1657,7 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
     if path == "" then path ← textCall id #["get","insert wordstart","insert wordend"]
     path := trim path
     if (path.startsWith "\"" && path.endsWith "\"") || (path.startsWith "'" && path.endsWith "'") then path := charSlice path 1 (path.length-1)
+    path ← expandHome path
     if path != "" then
       if !(System.FilePath.mk path).isAbsolute && !(path.startsWith "~") && w.doc.path != "" then
         path := ((System.FilePath.mk w.doc.path).parent.getD "." / path).toString
@@ -1766,7 +1824,14 @@ initialize callbackTest : IO.Ref (Array String) ← IO.mkRef #[]
     dispatch id action (args.extract 2 args.size)
     if (← windows.get).any (·.id == id) then updateStatus id
   catch e =>
-    try alert id "LeanEdit" (toString e)
+    -- A failing step ends a running macro or Repeat: one message, not one per step (#35).
+    let mut stopped := false
+    try
+      if (← getWindow id).replaying then
+        change id fun c => {c with replaying:=false,repeatLeft:=0}
+        stopped := true
+    catch _ => pure ()
+    try alert id "LeanEdit" (toString e ++ (if stopped then "\nThe macro or Repeat was stopped." else ""))
     catch _ => IO.eprintln "LeanEdit could not display an error."
 
 initialize testsPassed : IO.Ref Nat ← IO.mkRef 0
@@ -1911,6 +1976,10 @@ def selfTests : IO Unit := do
   printFiles.modify (·.push printPath.toString)
   removePrintFiles
   check "print previews are deleted at quit (#39)" (!(← printPath.pathExists) && (← printFiles.get).isEmpty)
+  check "Match Bracket goes back from a closing quote (#28)"
+    (delimiter "say \"hi\" x" 7 == some 4 && delimiter "say \"hi\" x" 4 == some 7)
+  let home := (← IO.getEnv (if onWindows then "USERPROFILE" else "HOME")).getD ""
+  check "Open Selected expands ~ (#34)" ((← expandHome "~/notes.txt") == home ++ "/notes.txt" && (← expandHome "a~b") == "a~b")
   cmd #["clipboard","clear"]
   cmd #["clipboard","append","--","secret α😀\u0000"]
   check "Tcl clipboard routes text into private memory" ((← privateClipboard.get) == "secret α😀\u0000")
@@ -2133,6 +2202,62 @@ def stdoutIsNull : IO Bool := do
     {cmd:="/bin/sh",args:=#["-c","[ /dev/fd/1 -ef /dev/null ]"],stdin:=.null,stdout:=.inherit,stderr:=.null}
   return (← child.wait) == 0
 
+def containsText (s part : String) : Bool := (s.splitOn part).length > 1
+
+/-- Editing behaviour fixed in 1.4.2 (#19 #20 #25 #27 #35 #38 #40 #43 #45 #47 #48). -/
+def behaviourTests (id : String) : IO Unit := do
+  install id {text:="one\ntwo\nNEXT LINE"}
+  textCmd id #["tag","add","sel","1.0","3.0"]
+  transform id "fill_paragraph"
+  check "GUI Fill Paragraph keeps the line after a whole-line selection (#19)" ((← contents id) == "one two\nNEXT LINE")
+  install id {text:="one\ntwo\n"}
+  dispatch id "select_all" #[]
+  transform id "shift_indent" "4"
+  transform id "shift_indent" "4"
+  check "GUI repeated Shift Right moves the whole selected block (#47)" ((← contents id) == "        one\n        two\n")
+  install id {text:="abcdef\na\nabcdef"}
+  textCmd id #["mark","set","insert","1.3"]
+  change id fun w => {w with anchor:="1.3"}
+  selectTo id "3.5" true
+  check "GUI rectangular selection keeps short rows (#25)" ((← selected id) == "de\n\nde")
+  deselect id
+  check "GUI undo keeps 100 steps (#45)" ((← textCall id #["cget","-maxundo"]) == "100")
+  install id {text:=String.join (List.replicate 10001 "a\n")}
+  change id fun w => {w with query:="a",replacement:="b"}
+  let limit ← tryCatch (do replaceMatches id true; pure "") (fun e => pure (toString e))
+  check "GUI Replace All names its 10,000-match limit and changes nothing (#27)"
+    (containsText limit "10,000" && (← contents id) == String.join (List.replicate 10001 "a\n"))
+  install id {}
+  script "proc tk_messageBox {args} {incr ::boxes; return no}"
+  cmd #["set","::boxes","0"]
+  let (handle,temp) ← IO.FS.createTempFile
+  handle.putStr "on disk"; handle.flush
+  discard <| openFile id temp.toString
+  reload id
+  check "GUI Revert without unsaved changes asks nothing (#20)" ((← tk #["set","::boxes"]) == "0" && (← contents id) == "on disk")
+  IO.FS.removeFile temp
+  checkExternal id
+  check "GUI a deleted file shows a notice bar, not a dialog (#38)"
+    ((← widgetExists (id++".notice")) && (← tk #["set","::boxes"]) == "0")
+  check "GUI notice text wraps with the window (#48)" ((← tk #["bind",id++".notice.text","<Configure>"]) != "")
+  clearNotice id
+  let folder := (temp.parent.getD ".").toString
+  let opened ← tryCatch (do discard <| openFile id folder; pure "") (fun e => pure (toString e))
+  check "GUI open errors name the file and the reason (#43)" (opened.startsWith folder && (onWindows || containsText opened "not a regular file"))
+  install id {}
+  change id fun w => {w with replaying:=true,repeatLeft:=5}
+  onEvent #[id,"save"]
+  let w ← getWindow id
+  check "GUI a failing step stops Repeat with one message (#35)" (!w.replaying && w.repeatLeft == 0 && (← tk #["set","::boxes"]) == "1")
+  let others ← (List.range (maxWindows - (← windows.get).size)).mapM fun _ => newWindow
+  let shell ← tryCatch (do startShell id "true" false false; pure "") (fun e => pure (toString e))
+  check "GUI Execute Command refuses before running when 4 windows are open (#40)"
+    (containsText shell "4 windows" && (← getWindow id).job.isNone)
+  let extra ← tryCatch (do discard <| newWindow; pure "") (fun e => pure (toString e))
+  check "GUI the window limit has its own message (#43)" (containsText extra "at most 4 windows")
+  for other in others do closeWindow other
+  script "proc tk_messageBox {args} {error $args}"
+
 def guiTests : IO Unit := do
   check "GUI starts on the OS main thread" (← isMainThread)
   let stdoutWasNull ← stdoutIsNull
@@ -2212,6 +2337,7 @@ def guiTests : IO Unit := do
   check "GUI private paste restores local content" ((← contents id) == "private text")
   expectFailure "GUI Local mode refuses Execute Command before asking" (dispatch id "shell_command" #["0"])
   check "GUI refused Execute Command opened no prompt" !(← widgetExists (id++".prompt"))
+  behaviourTests id
   cmd #["set","::leanedit::textLimit","8"]
   install id {text:="12345678"}
   expectFailure "GUI widget proxy rejects growing past text budget" (textCmd id #["insert","end","x"])
@@ -2367,7 +2493,10 @@ def main (args : List String) : IO UInt32 := do
   if args.contains "--size-benchmark" then sizeBenchmark; return 0
   if args.contains "--self-test" then selfTests; return 0
   if args.contains "--gui-self-test" then guiTests; return 0
-  tkInit true
+  try tkInit true
+  catch e =>
+    IO.eprintln s!"LeanEdit needs a graphical display and could not open one ({e}). On Linux, start it in a desktop session, or set DISPLAY."
+    return 1
   let preferenceWarning ← loadPreferences
   initializePolicy
   cmd #["wm","withdraw","."]

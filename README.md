@@ -25,7 +25,7 @@ This repository holds only what is needed to build and verify LeanEdit.
 - UTF-8 files with BOM/newline handling, save-conflict checks and atomic replacement. Saving rejects output that would change the text when reopened.
 - Local mode, enabled at startup under Preferences: blocks Shell and Print, uses a private clipboard and rejects remote-volume file access.
 - Preferences: **Save preference file: ON/OFF**, default ON. Only wrapping, status visibility, font size and the switch are persisted. No automatic document backups or startup logs.
-- Admission limits: 16 MiB files, 8 MiB editable UTF-8 text, four windows, two panes per window, bounded undo, macros and shell output.
+- Admission limits: 16 MiB files, 8 MiB editable UTF-8 text, four windows, two panes per window, 10,000 matches for Replace All, bounded undo, macros and shell output.
 
 Local mode is an application policy. Other programs and cloud-sync services
 remain outside it. Resource limits reject oversized requests but do not reserve
