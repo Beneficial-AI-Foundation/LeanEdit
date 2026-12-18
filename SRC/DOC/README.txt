@@ -1,6 +1,14 @@
 LeanEdit release notes. The archives for Linux and Windows ship a short README of
 their own (SRC/DOC/README-Linux.txt, README-Windows.txt); this file is the history.
 
+LeanEdit 1.4.3 — Windows keyboard focus after dialogs (18 DECEMBER 2026)
+macOS build number 16. Same specifications and proofs as 1.4.2 (103 checks).
+- On Windows, typing and keyboard shortcuts work again right after a message box,
+  question or prompt closes; before, the keyboard stayed on the window until you
+  clicked in the text (#29, Jin Xing Lim). Linux and macOS are unchanged.
+- 175 native assertions and 75 GUI tests on Linux; on Windows 168 native and 78 GUI
+  tests, including 3 new checks that the text has the keyboard after a dialog.
+
 LeanEdit 1.4.2 — fixes from the GitHub issues (18 DECEMBER 2026)
 macOS build number 15. Same specifications and proofs as 1.4.0 (103 checks).
 Saving (Linux and macOS):
