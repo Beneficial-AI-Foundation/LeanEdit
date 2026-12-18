@@ -36,6 +36,12 @@ proc ::guardtest::pane.__raw {operation args} {
             foreach {text tags} [lrange $args 2 end] {append replacement $text}
             set ::guardtest::text [string replace $::guardtest::text $a $b $replacement]
         }
+        delete {
+            incr ::guardtest::touched
+            set a [::guardtest::index [lindex $args 0]]
+            set b [expr {[::guardtest::index [lindex $args 1]]-1}]
+            set ::guardtest::text [string replace $::guardtest::text $a $b]
+        }
         default {error "Unexpected fake widget operation: $operation"}
     }
 }
@@ -67,6 +73,14 @@ set oldResets $::guardtest::resets
 set ::leanedit::undoOps(test) 256
 ::leanedit::textCommand ::guardtest::pane test insert end y
 ::guardtest::assert {Tcl guard bounds accumulated undo operations} [expr {$::guardtest::resets>$oldResets}]
+set ::guardtest::text abcdefgh
+set ::leanedit::undoLimit 4
+set ::leanedit::undoBytes(test) 0
+set ::leanedit::undoOps(test) 0
+set oldResets $::guardtest::resets
+::leanedit::textCommand ::guardtest::pane test delete 2 3
+::leanedit::textCommand ::guardtest::pane test delete 2 3
+::guardtest::assert {Tcl guard charges a delete by the deleted text, not the whole document} [expr {$::guardtest::resets==$oldResets && $::guardtest::text eq "abefgh" && $::leanedit::undoBytes(test)==2}]
 set ::leanedit::textLimit $savedLimit
 set ::leanedit::undoLimit $savedUndoLimit
 unset ::leanedit::undoBytes(test) ::leanedit::undoOps(test)

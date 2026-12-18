@@ -431,7 +431,12 @@ def selected (id : String) : IO String := do
 def deselect (id : String) : IO Unit := do
   for tag in #["sel","rectsel"] do textCmd id #["tag","remove",tag,"1.0","end"]
   change id fun w => {w with anchor:=""}
+/-- Text from the clipboard, shell output or a shortcut uses LF line endings in the
+    editor, as an opened file does: a carriage return could not be saved (#37). -/
+def plainNewlines (value : String) : String := value.replace "\r\n" "\n" |>.replace "\r" "\n"
+
 def insertText (id value : String) : IO Unit := do
+  let value := plainNewlines value
   let rs ← ranges id
   let rectangular := (← textCall id #["tag","ranges","rectsel"]) != ""
   let mut removed := 0
@@ -457,7 +462,15 @@ def insertText (id value : String) : IO Unit := do
 def clearNotice (id : String) : IO Unit := do
   if ← widgetExists (id++".notice") then cmd #["destroy",id++".notice"]
 
+/-- The Tk text widget ends a string at a NUL character, so a document with one
+    would show (and later save) only the text before it (#16). -/
+def ensureShowable (doc : Document) : IO Unit :=
+  if doc.text.contains '\u0000' then
+    throw <| IO.userError "This file contains a NUL character (code 0). LeanEdit cannot show the text after it, so the file was not opened and nothing was changed."
+  else pure ()
+
 def install (id : String) (doc : Document) : IO Unit := do
+  ensureShowable doc
   clearNotice id
   change id fun w => {w with doc,seen:=doc.original,unavailable:=false}
   textCmd id #["delete","1.0","end"]
@@ -634,6 +647,7 @@ def clipboard (id op : String) : IO Unit := do
       copyOrCutWithMode (← localMode.get) value (op == "cut") (insertText id "")
 
 def pasteColumn (id value : String) : IO Unit := do
+  let value := plainNewlines value
   let rc := (← textCall id #["index","insert"]).splitOn "."
   let row := number rc[0]!
   let col := number rc[1]!
@@ -1121,7 +1135,6 @@ def shortcuts : Array (String × Array String) := #[
   ("Control-Alt-h", #["insert_text","\u0008"]),
   ("Control-Alt-j", #["insert_text","\n"]),
   ("Control-Alt-k", #["insert_text","\u000b"]),
-  ("Control-Alt-m", #["insert_text","\r"]),
   ("Control-Alt-n", #["insert_text","\u000e"]),
   ("Control-Alt-o", #["insert_text","\u000f"]),
   ("Control-Alt-p", #["insert_text","\u0010"]),
@@ -1135,7 +1148,6 @@ def shortcuts : Array (String × Array String) := #[
   ("Control-Alt-x", #["insert_text","\u0018"]),
   ("Control-Alt-y", #["insert_text","\u0019"]),
   ("Control-Alt-z", #["insert_text","\u001a"]),
-  ("Control-Alt-at", #["insert_text","\u0000"]),
   ("Control-Alt-bracketleft", #["insert_text","\u001b"]),
   ("Control-Alt-backslash", #["insert_text","\u001c"]),
   ("Control-Alt-bracketright", #["insert_text","\u001d"]),
@@ -1149,6 +1161,8 @@ def resourceGuardScript : String := include_str "../TCL/resource_guard.tcl"
 
 def initializePolicy : IO Unit := do
   script resourceGuardScript
+  -- Tk's send lets any X client run Tcl here, even in Local mode (#30).
+  script "if {[llength [info commands send]]} {rename send {}}"
   -- Windows' native message box opens in the middle of the screen. Tk's own one, which
   -- Linux uses too, is centred on and owned by (transient for) its -parent window.
   if onWindows then script "proc ::tk_messageBox {args} {::tk::MessageBox {*}$args}"
@@ -1376,6 +1390,7 @@ def newWindow (doc : Document := {}) : IO String := do
 
 def openFile (id path : String) : IO String := do
   let doc ← openDocument path
+  ensureShowable doc
   if let some existing := (← windows.get).find? (·.doc.path == doc.path) then
     activateWindow existing.id; return existing.id
   let w ← getWindow id
@@ -1433,7 +1448,7 @@ def pollShell (id : String) : IO Unit := do
   if out.exitCode != 0 then alert id "Shell command failed" s!"Exit status {out.exitCode}\n{out.stderr}"; return
   if (job.filter || job.inline) && (← contents id) == job.before then
     textCmd id #["edit","separator"]
-    textCmd id #["replace",job.ranges[0]!.1,job.ranges[0]!.2,(if job.inline then "\n" else "")++out.stdout]
+    textCmd id #["replace",job.ranges[0]!.1,job.ranges[0]!.2,(if job.inline then "\n" else "")++plainNewlines out.stdout]
     textCmd id #["edit","separator"]
   else if out.stdout != "" then
     let result ← newWindow
@@ -1486,6 +1501,14 @@ def printPage (value : String) : String :=
   let escape := fun s : String => s.replace "&" "&amp;" |>.replace "<" "&lt;" |>.replace ">" "&gt;" |>.replace "\"" "&quot;" |>.replace "\u0000" "␀"
   "<!doctype html><meta charset='utf-8'><title>Print — LeanEdit</title><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px monospace}</style><pre>\n"++escape value++"</pre>"
 
+initialize printFiles : IO.Ref (Array String) ← IO.mkRef #[]
+
+/-- Delete the print previews written in this session (#39). -/
+def removePrintFiles : IO Unit := do
+  for path in ← printFiles.get do
+    try IO.FS.removeFile path catch _ => pure ()
+  printFiles.set #[]
+
 def printTextWithMode (localOnly : Bool) (id : String) : IO Unit := withExport localOnly do
   exportUsed.set true
   let value ← selected id
@@ -1496,13 +1519,14 @@ def printTextWithMode (localOnly : Bool) (id : String) : IO Unit := withExport l
   handle.flush
   let html := path.toString++".html"
   IO.FS.rename path html
+  printFiles.modify (·.push html)
   if onMac then discard <| IO.Process.output {cmd:="/usr/bin/open",args:=#[html]}
   else
     -- xdg-open may hand the file to a browser that inherits its pipes, so
     -- detach completely instead of collecting output; reap it in the background.
     let child ← IO.Process.spawn {cmd:="xdg-open",args:=#[html],stdin:=.null,stdout:=.null,stderr:=.null}
     discard <| IO.asTask child.wait .dedicated
-  alert id "Print" s!"The print preview opened in your browser. Use {if onMac then "Command-P" else "Ctrl+P"} there to print."
+  alert id "Print" s!"The print preview opened in your browser. Use {if onMac then "Command-P" else "Ctrl+P"} there to print. The preview file is deleted when LeanEdit quits."
 
 def printText (id : String) : IO Unit := do
   printTextWithMode (← localMode.get) id
@@ -1542,9 +1566,11 @@ def dispatch (id action : String) (args : Array String) : IO Unit := do
     let indentation ← if truth a then pure (leading (← textCall id #["get","insert linestart","insert"])) else pure ""
     insertText id ("\n"++indentation)
   | "insert_control" =>
-    if let some value ← ask id "Insert Control Character" "ASCII control code (0–31 or 127)" "0" then
+    if let some value ← ask id "Insert Control Character" "ASCII control code (1–31 or 127, except 13)" "1" then
       if let some n := value.toNat? then
-        if n <= 31 || n == 127 then insertText id (String.singleton (Char.ofNat n))
+        if n == 0 || n == 13 then
+          alert id "Insert Control Character" "Codes 0 (NUL) and 13 (carriage return) cannot be kept in a document, so LeanEdit does not insert them."
+        else if n <= 31 || n == 127 then insertText id (String.singleton (Char.ofNat n))
   | "delete_span" => deleteSpan id a
   | "move_key" => moveCursor id a (truth b) (truth (args[2]?.getD "")) (truth (args[3]?.getD ""))
   | "clipboard" => clipboard id a
@@ -1876,6 +1902,15 @@ def selfTests : IO Unit := do
   -- reaches an external command in Local mode. No system clipboard is used.
   script "set ::clipboardCalls 0; proc clipboard {args} {incr ::clipboardCalls}; set ::selectionCalls 0; proc selection {args} {incr ::selectionCalls}"
   initializePolicy
+  check "Tk send is removed, so other X clients cannot run Tcl here (#30)" ((← tk #["info","commands","send"]) == "")
+  check "no shortcut inserts NUL or a carriage return (#37, #44)"
+    (shortcuts.all fun (_,args) => args != #["insert_text","\u0000"] && args != #["insert_text","\r"])
+  check "inserted CRLF and CR become LF (#37)" (plainNewlines "a\r\nb\rc\n" == "a\nb\nc\n")
+  let (printHandle,printPath) ← IO.FS.createTempFile
+  printHandle.flush
+  printFiles.modify (·.push printPath.toString)
+  removePrintFiles
+  check "print previews are deleted at quit (#39)" (!(← printPath.pathExists) && (← printFiles.get).isEmpty)
   cmd #["clipboard","clear"]
   cmd #["clipboard","append","--","secret α😀\u0000"]
   check "Tcl clipboard routes text into private memory" ((← privateClipboard.get) == "secret α😀\u0000")
@@ -2160,6 +2195,12 @@ def guiTests : IO Unit := do
   install id {}
   IO.FS.removeFile watched
   script "set ::editorTestErrors {}; proc bgerror {message} {lappend ::editorTestErrors $message}"
+  install id {text:="kept"}
+  expectFailure "GUI refuses a document with NUL instead of cutting it (#16)" (install id {text:="key\u0000value"})
+  check "GUI refused NUL document leaves the window unchanged" ((← contents id) == "kept")
+  install id {}
+  insertText id "one\r\ntwo\rthree"
+  check "GUI pasted or typed carriage returns become LF (#37)" ((← contents id) == "one\ntwo\nthree")
   install id {text:="private text"}
   dispatch id "select_all" #[]
   clipboard id "copy"
@@ -2338,5 +2379,5 @@ def main (args : List String) : IO UInt32 := do
   for path in args do
     if !path.startsWith "-psn_" then
       try discard <| openFile id path catch e => alert id "Cannot open file" (toString e)
-  tkLoop
+  try tkLoop finally removePrintFiles
   return 0
