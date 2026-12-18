@@ -18,8 +18,8 @@ import Init.Data.ByteArray.Lemmas
 
 /- macOS, Windows or Linux, chosen at compile time for the native target. -/
 -- The VeriApps release this source is for; About and --version show it (LIN-6).
--- Change it with each release tag (v1.4.0, ...).
-def appRelease : String := "1.4.0"
+-- Change it with each release tag (v1.4.1, ...).
+def appRelease : String := "1.4.1"
 
 def onMac : Bool := System.Platform.isOSX
 def onWindows : Bool := System.Platform.isWindows
@@ -1916,6 +1916,18 @@ def selfTests : IO Unit := do
     expectFailure "Save As collision blocked" (discard <| saveDocument {} "other" path)
     expectFailure "invalid destination does not damage original" (atomicWrite (path++"/missing") "bad".toUTF8)
     check "failed save preserves bytes" ((← IO.FS.readFile path) == "new file")
+    -- The staging file (hidden, or visible where hidden names are refused) never outlives a save.
+    let folder := path++"-folder"
+    IO.FS.createDirAll folder
+    try
+      let inside := (System.FilePath.mk folder / "note.txt").toString
+      discard <| saveDocument (← openDocument inside) "first" inside
+      let again ← openDocument inside
+      discard <| saveDocument again "second" inside
+      let names := (← System.FilePath.readDir folder).map (·.fileName)
+      check "save leaves only the saved file in its folder" (names == #["note.txt"] && (← IO.FS.readFile inside) == "second")
+    finally
+      try IO.FS.removeDirAll folder catch _ => pure ()
     let link := path++"-symlink"
     if ← makeTestLink path link then
       try
