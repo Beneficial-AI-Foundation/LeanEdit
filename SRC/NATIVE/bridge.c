@@ -285,7 +285,7 @@ lean_object *editor_tk_init(uint8_t gui) {
     startup[0] = 0;
     if (executable_path(exe,sizeof(exe)) != 0) return failure("Cannot determine the executable path.");
     if (executable_directory(exe, resolved, sizeof(resolved)) == 0) {
-        if (gui) trace_startup("native GUI startup: LeanEdit 1.4.0");
+        if (gui) trace_startup("native GUI startup: LeanEdit 1.4.1");
         snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tcl9.0",resolved);
         if (readable(library)) set_env("TCL_LIBRARY",library);
         snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tk9.0",resolved);
@@ -740,11 +740,19 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
     if (fd_is_local(dir,&local)<0) { int e=errno; close(dir); return failure(strerror(e)); }
     size_t size=lean_sarray_size(bytes);
     if (!editor_file_allowed(local_only,local!=0,1,size)) { close(dir); return file_policy_error(); }
+    /* The new bytes are staged in a hidden file beside the target. Where
+       hidden names are refused (a strict snap may not create dot files in the
+       home folder), a visible name is used instead; either way the target is
+       replaced in one rename and the staging file never outlives the save. */
     int fd=-1;
-    for (unsigned i=0;i<32;++i) {
-        snprintf(temp,sizeof(temp),".leanedit-%08x-%08x",arc4random(),arc4random());
-        fd=openat(dir,temp,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
-        if (fd>=0 || errno!=EEXIST) break;
+    for (unsigned visible=0;visible<2 && fd<0;++visible) {
+        for (unsigned i=0;i<32;++i) {
+            snprintf(temp,sizeof(temp),visible ? "leanedit-save-%08x-%08x.tmp" : ".leanedit-%08x-%08x",
+                     arc4random(),arc4random());
+            fd=openat(dir,temp,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0600);
+            if (fd>=0 || errno!=EEXIST) break;
+        }
+        if (fd<0 && errno!=EACCES && errno!=EPERM) break;
     }
     if (fd<0) { int e=errno; close(dir); return failure(strerror(e)); }
     struct stat st;
