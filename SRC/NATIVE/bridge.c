@@ -392,6 +392,12 @@ static int valid_path(b_lean_obj_arg path) {
 static lean_object *file_policy_error(void) {
     return failure("File rejected: use a regular file of at most 16 MiB on a local volume in Local mode.");
 }
+/* The same decision as before, with the reason that applies (#43). */
+static lean_object *read_policy_error(uint8_t local_only, uint8_t local, int regular) {
+    if (!regular) return failure("This is not a regular file (for example a folder, device or pipe), so it cannot be opened.");
+    if (local_only && !local) return failure("The file is on a network or cloud volume. Local mode opens only files on this computer; turn off Local mode to open it.");
+    return failure("The file is larger than 16 MiB, LeanEdit's limit, so it was not opened.");
+}
 /* The authorization checks every application-owned write repeats natively: the
    proved Lean write gate, and for preferences the fixed file below HOME (on Windows
    the profile folder, see editor_configure_main_thread) with a canonical settings
@@ -461,7 +467,7 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
     uint8_t local = regular && handle_is_local(h);
     if (!regular || size.QuadPart < 0 || (uint64_t)size.QuadPart > SIZE_MAX ||
         !editor_file_allowed(local_only, local, 1, (size_t)size.QuadPart) ||
-        (uint64_t)size.QuadPart > limit) { CloseHandle(h); return file_policy_error(); }
+        (uint64_t)size.QuadPart > limit) { CloseHandle(h); return read_policy_error(local_only, local, regular); }
     /* At most limit+1 bytes, even if a concurrent writer grows the file. */
     size_t capacity=(size_t)size.QuadPart+1, used=0;
     unsigned char *buffer=malloc(capacity);
@@ -694,7 +700,7 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
     uint8_t local=is_local!=0;
     if (st.st_size<0 || (uint64_t)st.st_size>SIZE_MAX ||
         !editor_file_allowed(local_only,local,S_ISREG(st.st_mode),(size_t)st.st_size) ||
-        (uint64_t)st.st_size>limit) { close(fd); return file_policy_error(); }
+        (uint64_t)st.st_size>limit) { close(fd); return read_policy_error(local_only,local,S_ISREG(st.st_mode)); }
     /* At most limit+1 bytes, even if a concurrent writer grows the file. */
     size_t capacity=(size_t)st.st_size+1, used=0;
     unsigned char *buffer=malloc(capacity);
