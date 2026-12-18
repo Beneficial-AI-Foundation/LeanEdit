@@ -33,6 +33,7 @@
 #ifdef __APPLE__
 #include <sys/mount.h>
 #include <mach-o/dyld.h>
+#include <copyfile.h>
 #define EDITOR_PLATFORM "macOS"
 /* App bundle: Contents/MacOS/LeanEdit -> Contents/Resources. */
 #define EDITOR_RESOURCES "/../Resources"
@@ -40,6 +41,7 @@
 #else
 #include <sys/syscall.h>
 #include <sys/vfs.h>
+#include <sys/xattr.h>
 #define EDITOR_PLATFORM "Linux"
 /* Install tree: bin/LeanEdit -> share/leanedit. */
 #define EDITOR_RESOURCES "/../share/leanedit"
@@ -720,11 +722,67 @@ lean_object *editor_read_file(b_lean_obj_arg path, size_t limit, uint8_t local_o
     return answer;
 }
 
+/* The umask, read once at startup: umask(2) can only be read by setting it. */
+static mode_t editor_umask;
+__attribute__((constructor)) static void editor_read_umask(void) {
+    editor_umask=umask(022); umask(editor_umask);
+}
+/* Best effort: give the staged file the replaced file's group, extended
+   attributes and ACL (Linux keeps the ACL in system.posix_acl_access), so a
+   save does not take away other people's access. Failures are ignored: the
+   user may not be allowed to set them, and the text itself must still be saved. */
+static void copy_metadata(int dir, const char *name, int fd, const struct stat *st) {
+    if (fchown(fd,(uid_t)-1,st->st_gid)<0) { /* not in that group */ }
+    int src=openat(dir,name,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    if (src<0) return;
+#ifdef __APPLE__
+    fcopyfile(src,fd,NULL,COPYFILE_XATTR|COPYFILE_ACL);
+#else
+    ssize_t n=flistxattr(src,NULL,0);
+    char *names=n>0 ? malloc((size_t)n) : NULL;
+    if (names && (n=flistxattr(src,names,(size_t)n))>0) {
+        for (char *k=names;k<names+n;k+=strlen(k)+1) {
+            ssize_t m=fgetxattr(src,k,NULL,0);
+            if (m<0 || m>65536) continue;
+            char *value=malloc(m ? (size_t)m : 1);
+            if (!value) continue;
+            if ((m=fgetxattr(src,k,value,(size_t)m))>=0) fsetxattr(fd,k,value,(size_t)m,0);
+            free(value);
+        }
+    }
+    free(names);
+#endif
+    close(src);
+}
+/* Write the bytes into the existing file itself. Used only where replacing it
+   would break something the user relies on: other hard links to the file, or a
+   folder the user may not write (the rename needs it). Not atomic. */
+static int write_in_place(int dir, const char *name, const unsigned char *data, size_t size) {
+    int fd=openat(dir,name,O_WRONLY|O_NOFOLLOW|O_CLOEXEC);
+    if (fd<0) return -1;
+    size_t done=0;
+    while (done<size) {
+        ssize_t n=write(fd,data+done,size-done);
+        if (n<0 && errno==EINTR) continue;
+        if (n<=0) { int e=errno ? errno : EIO; close(fd); errno=e; return -1; }
+        done+=(size_t)n;
+    }
+    if (ftruncate(fd,(off_t)size)<0 || fsync(fd)<0) { int e=errno; close(fd); errno=e; return -1; }
+    return close(fd);
+}
 lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint8_t local_only,
                                  uint8_t kind, uint8_t user_save, uint8_t preferences_on) {
     lean_object *refused=write_policy_error(path,bytes,kind,user_save,preferences_on);
     if (refused) return refused;
     const char *target=lean_string_cstr(path);
+    /* A symbolic link (for example a preferences file kept by a dotfile
+       manager) is followed, so the file it names is updated and the link stays. */
+    char resolved[PATH_MAX];
+    struct stat link;
+    if (lstat(target,&link)==0 && S_ISLNK(link.st_mode)) {
+        if (!realpath(target,resolved)) return failure("The link points to a file that does not exist. Nothing was written.");
+        target=resolved;
+    }
     char parent[PATH_MAX], name[NAME_MAX+1], temp[80];
     const char *slash=strrchr(target,'/');
     size_t parent_len=slash ? (size_t)(slash-target) : 1;
@@ -744,6 +802,20 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
        hidden names are refused (a strict snap may not create dot files in the
        home folder), a visible name is used instead; either way the target is
        replaced in one rename and the staging file never outlives the save. */
+    struct stat st;
+    int exists=fstatat(dir,name,&st,AT_SYMLINK_NOFOLLOW)==0 && S_ISREG(st.st_mode);
+    if (exists && faccessat(dir,name,W_OK,AT_EACCESS)<0 && errno==EACCES) {
+        close(dir);
+        return failure("The file is read-only. Nothing was written. Use Save As to save a copy, or make the file writable first.");
+    }
+    const unsigned char *data=lean_sarray_cptr(bytes);
+    /* Replacing a file that has other hard links would split them: the other
+       names would keep the old text. Such a file is written in place. */
+    if (exists && st.st_nlink>1) {
+        int result=write_in_place(dir,name,data,size);
+        int e=errno; close(dir);
+        return result<0 ? failure(strerror(e)) : lean_io_result_mk_ok(lean_box(0));
+    }
     int fd=-1;
     for (unsigned visible=0;visible<2 && fd<0;++visible) {
         for (unsigned i=0;i<32;++i) {
@@ -754,12 +826,25 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
         }
         if (fd<0 && errno!=EACCES && errno!=EPERM) break;
     }
-    if (fd<0) { int e=errno; close(dir); return failure(strerror(e)); }
-    struct stat st;
-    if (fstatat(dir,name,&st,AT_SYMLINK_NOFOLLOW)==0 && S_ISREG(st.st_mode) && fchmod(fd,st.st_mode&0777)<0) goto fail;
+    if (fd<0) {
+        int e=errno;
+        /* The folder cannot take a new file, but the file itself is writable. */
+        if (exists && (e==EACCES || e==EPERM || e==EROFS) && faccessat(dir,name,W_OK,AT_EACCESS)==0) {
+            int result=write_in_place(dir,name,data,size);
+            e=errno; close(dir);
+            return result<0 ? failure(strerror(e)) : lean_io_result_mk_ok(lean_box(0));
+        }
+        close(dir);
+        if (e==EACCES || e==EPERM) return failure("The folder is not writable, so the file cannot be created there. Use Save As to choose another folder.");
+        return failure(strerror(e));
+    }
+    if (exists) {
+        if (fchmod(fd,st.st_mode&07777)<0) goto fail;
+        copy_metadata(dir,name,fd,&st);
+    } else if (fchmod(fd,kind==1 ? 0600 : (0666 & ~editor_umask))<0) goto fail;
     size_t done=0;
     while (done<size) {
-        ssize_t n=write(fd,lean_sarray_cptr(bytes)+done,size-done);
+        ssize_t n=write(fd,data+done,size-done);
         if (n<0 && errno==EINTR) continue;
         if (n<=0) goto fail;
         done+=(size_t)n;
@@ -767,7 +852,16 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
     if (fsync(fd)<0) goto fail;
     if (close(fd)<0) { fd=-1; goto fail; }
     fd=-1;
-    if (renameat(dir,temp,dir,name)<0) goto fail;
+    if (renameat(dir,temp,dir,name)<0) {
+        /* A sticky folder (such as /tmp) refuses to replace another user's file. */
+        if (exists && (errno==EPERM || errno==EACCES) && faccessat(dir,name,W_OK,AT_EACCESS)==0) {
+            unlinkat(dir,temp,0);
+            int result=write_in_place(dir,name,data,size);
+            int e=errno; close(dir);
+            return result<0 ? failure(strerror(e)) : lean_io_result_mk_ok(lean_box(0));
+        }
+        goto fail;
+    }
     close(dir);
     return lean_io_result_mk_ok(lean_box(0));
 fail:;
