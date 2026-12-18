@@ -2,7 +2,7 @@
 
 LeanEdit is a native macOS text editor with application logic written in Lean,
 compiled to C and then to an Apple silicon executable. Tcl/Tk supplies the
-native desktop widgets. The current version is **1.4.0** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`;
+native desktop widgets. The current version is **1.4.1** (`appRelease` in `SRC/LEAN/CODE/LeanEdit.lean`;
 earlier releases were numbered 1.0.x and 1.3.0, and 0.7 was a development number). The same sources also build for x86_64
 Linux and x86_64 Windows; see [Linux](#linux), [Windows](#windows) and
 [Release builds](#release-builds-verilib).
@@ -25,7 +25,7 @@ This repository holds only what is needed to build and verify LeanEdit.
 - UTF-8 files with BOM/newline handling, save-conflict checks and atomic replacement. Saving rejects output that would change the text when reopened.
 - Local mode, enabled at startup under Preferences: blocks Shell and Print, uses a private clipboard and rejects remote-volume file access.
 - Preferences: **Save preference file: ON/OFF**, default ON. Only wrapping, status visibility, font size and the switch are persisted. No automatic document backups or startup logs.
-- Admission limits: 16 MiB files, 8 MiB editable UTF-8 text, four windows, two panes per window, bounded undo, macros and shell output.
+- Admission limits: 16 MiB files, 8 MiB editable UTF-8 text, four windows, two panes per window, 10,000 matches for Replace All, bounded undo, macros and shell output.
 
 Local mode is an application policy. Other programs and cloud-sync services
 remain outside it. Resource limits reject oversized requests but do not reserve
@@ -138,7 +138,7 @@ Set `LEANEDIT_LEAN` to an alternate Lean binary for proof checking.
 
 ## Verification
 
-Version 1.4.0 passes **160 native assertions**, **9 process-guard tests** and
+Version 1.4.1 passes **161 native assertions**, **9 process-guard tests** and
 **103 specification/proof checks**: 19 primary guarantees and 84 supporting
 contracts, including all 78 previously established propositions (one of them also
 in a stronger form, see above). A certificate that counts every Lean theorem shows more than 103: the proof files also

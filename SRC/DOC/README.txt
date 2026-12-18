@@ -1,6 +1,15 @@
 LeanEdit release notes. The archives for Linux and Windows ship a short README of
 their own (SRC/DOC/README-Linux.txt, README-Windows.txt); this file is the history.
 
+LeanEdit 1.4.1 — saving in the home folder from the Snap package (18 DECEMBER 2026)
+macOS build number 14. Same specifications and proofs as 1.4.0.
+- On Linux and macOS a save stages the new bytes in a hidden file beside the
+  target and renames it into place. Where hidden names are refused (the strict
+  Snap package may not create dot files directly in the home folder), it now
+  uses a visible staging name instead, so saving a file in the home folder works.
+  The file is still replaced in one step, and the staging file never remains.
+- 161 native assertions: one more checks that a save leaves only the saved file.
+
 LeanEdit 1.4.0 — certificate and specification review (17 DECEMBER 2026)
 The release after 1.3.0. It contains everything listed under 0.7 below, which was a
 development number and lower than the released 1.3.0. The macOS build number is 13.
@@ -100,8 +109,9 @@ Other applications and cloud-sync services are outside this policy. Once exports
 have run, restart to return to Local mode; exported data cannot be recalled.
 
 Files are capped at 16 MiB, editable text at 8 MiB, documents at 4 and panes at 2.
-Undo payload is capped at 8 MiB (8 steps / 256 mutations); macros at 256 events /
-256 KiB; each shell output stream at 1 MiB. Oversized reads and edits return errors.
+Undo payload is capped at 8 MiB (100 steps / 256 mutations); macros at 256 events /
+256 KiB; each shell output stream at 1 MiB; Replace All at 10,000 matches. Oversized
+reads and edits return errors.
 These limits do not reserve RAM and do not prove all allocations or app paths safe.
 108 native tests and 51 universal theorem checks pass. New proof scope and limits
 are in LeanEdit.pdf. The GUI suite still aborts at native initialization here.
@@ -223,7 +233,8 @@ bridge also rejects initialization on a worker thread with a clear error.
 This fixes a real startup defect in 1.0; the original worker-thread crash was
 incorrectly attributed solely to the restricted build session.
 
-Files must be UTF-8. Saves retain the original BOM and newline style, preserve
+Files must be UTF-8. Saves retain the original BOM and newline style (a file with
+mixed line endings is saved with the first kind it contains), preserve
 unchanged file bytes, and prompt before overwriting a changed/deleted file or an
 existing Save As destination. Files are staged beside the destination before
 atomic replacement. The app checks open files for external changes periodically.

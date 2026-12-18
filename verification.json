@@ -844,7 +844,7 @@
   },
   "sha256": {
     "SRC/BUILD/check_proofs.py": "e482a0edf6a0f296ec3163bdced41f359e6149f0ce72f428b35b76e31ec8af76",
-    "SRC/LEAN/CODE/LeanEdit.lean": "88d841c7b3dd48004218ba067b4c22c7f58c6e4f114951606f639f9e56996c23",
+    "SRC/LEAN/CODE/LeanEdit.lean": "a6dce9b59dd7a0591d38e98cb7f57b7917afb37265be7e14b0f9a4a7cd4031a6",
     "SRC/LEAN/PROOF/All.lean": "6d609a410804a4e0487c167f57b82a51555c80e34f546407cc088c63010e34a2",
     "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
     "SRC/LEAN/PROOF/Editing.lean": "240a97833041fb6c2bdd2365e253cf636246e072dc92f0e3cd353dc9eadbaf12",
@@ -881,11 +881,11 @@
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Privacy & Security/FilePrivacy.lean": "743263a31a20a27325edb1b317205e7d17ce25038b9b63c833a18dcc69fe9fef",
     "SRC/LEAN/SPEC/SPECS_FOR_HUMANS/Stability/Resources.lean": "5b59814925262c9b8b354262a536e581c3f81d0a38048753d05d69a963396678",
     "SRC/LEAN/SPEC/catalogue.json": "76d67e100c4ec4c85d29f61160f11b39f55a667d911ee503634e818880cb1e68",
-    "SRC/LEAN/TCL/resource_guard.tcl": "b121e923352d119123f63f80b827ba7e27acf9a2ec34350dc18ca798cc80bbba",
-    "SRC/LEAN/TCL/resource_guard_tests.tcl": "21ea6f611201bc54949b76ee325ff9e3c5564b8e65248b033050303a7fc09a0f",
-    "SRC/LEAN/lakefile.toml": "dfa679c6d8f3fc9c280d5f02340d5b48f39b0684d5a4296f17baa85b6b9299ba",
+    "SRC/LEAN/TCL/resource_guard.tcl": "a9ab988bf4e0912add9dab03c66cba78ddabe1f24485356987c93af2df4ac4cd",
+    "SRC/LEAN/TCL/resource_guard_tests.tcl": "21cb445a0e902c2bd72acf232a44712d8218c432ac1a576040c7fb845e3b03e5",
+    "SRC/LEAN/lakefile.toml": "2b96197290aa309553c775b5a45eaef1fdf66171a2b2b2f43af7bfbc262ea766",
     "SRC/LEAN/lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47",
-    "SRC/NATIVE/bridge.c": "316ed3432ec144f929909a6e81ce89109024d7884aaafd99111c739f3ab452e5",
+    "SRC/NATIVE/bridge.c": "bf8f9694bff21beb60ae93119614be5179eeb31ccb624359473b6650e78da85f",
     "SRC/TOOLS/specs_csv.py": "5d52d7ccfdf3b49772253f0192c79cc21bcfcb9e5172d265809d1a770f16ede9",
     "lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47"
   }

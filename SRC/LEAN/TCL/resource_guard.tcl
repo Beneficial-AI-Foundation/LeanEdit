@@ -83,8 +83,19 @@ proc ::leanedit::textCommand {pane document command args} {
             if {[$raw compare $first < $last]} {set removed [::leanedit::byteLength [$raw get $first $last]]}
             foreach {text tags} [lrange $args 2 end] {incr added [::leanedit::byteLength $text]}
         } else {
-            # Charge the whole old text for deletes; ranges may overlap.
-            set removed $current
+            # Charge the deleted ranges (#36). A missing last end index deletes one
+            # character; overlapping ranges are counted twice, then clamped below.
+            for {set i 0} {$i < [llength $args]} {incr i 2} {
+                set first [$raw index [lindex $args $i]]
+                if {$i+1 < [llength $args]} {
+                    set last [$raw index [lindex $args [expr {$i+1}]]]
+                } else {
+                    set last [$raw index "$first +1c"]
+                }
+                set finish [$raw index end-1c]
+                if {[$raw compare $last > $finish]} {set last $finish}
+                if {[$raw compare $first < $last]} {incr removed [::leanedit::byteLength [$raw get $first $last]]}
+            }
         }
         # The native text sentinel newline cannot be deleted. Clamp accounting to
         # the real text and conservatively reject any prospective oversize result.
