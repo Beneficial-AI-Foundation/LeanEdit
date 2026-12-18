@@ -1763,6 +1763,69 @@ def makeTestLink (target link : String) : IO Bool := do
     discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",target,link]}
     return true
 
+def shellOut (command : String) : IO String := do
+  return trim (← IO.Process.output {cmd:="/bin/sh",args:=#["-c",command]}).stdout
+def permissionsOf (path : String) : IO Nat := do
+  return number (← tk #["expr",← tk #["file","attributes",path,"-permissions"]])
+
+/-- Saving keeps what the user relies on besides the text (issues #21, #22, #23, #31,
+    #32, #33, #42). POSIX only; checks that need a non-root account skip as root. -/
+def saveMetadataTests (path : String) : IO Unit := do
+  let root := (← shellOut "id -u") == "0"
+  -- #23: a file with a second hard link is written in place, so both names change.
+  let hard := path++"-hardlink"
+  IO.FS.writeFile path "hard\n"
+  discard <| IO.Process.output {cmd:="/bin/ln",args:=#[path,hard]}
+  try
+    discard <| saveDocument (← openDocument path) "Zhard\n" path
+    check "save keeps hard links: the other name shows the new text" ((← IO.FS.readFile hard) == "Zhard\n")
+  finally IO.FS.removeFile hard
+  -- #42: writing through a symbolic link updates its target and keeps the link.
+  let target := path++"-linktarget"
+  let link := path++"-direct-link"
+  IO.FS.writeFile target "old"
+  discard <| IO.Process.output {cmd:="/bin/ln",args:=#["-s",target,link]}
+  try
+    atomicWrite link "new".toUTF8
+    check "native writer follows a symbolic link" ((← IO.FS.readFile target) == "new" && (← tk #["file","type",link]) == "link")
+  finally
+    IO.FS.removeFile link; IO.FS.removeFile target
+  -- #31: a new file gets the permissions the umask allows, like any other program.
+  let fresh := path++"-new"
+  let mask := (← shellOut "umask").foldl (fun n c => if c.isDigit then n*8 + (c.toNat - '0'.toNat) else n) 0
+  discard <| saveDocument (← openDocument fresh) "new\n" fresh
+  check "a new file follows the umask" ((← permissionsOf fresh) == 0o666 - (0o666 &&& mask))
+  IO.FS.removeFile fresh
+  -- #22, #32: extended attributes survive a save (where the tools to set them exist).
+  let setter := if onMac then "/usr/bin/xattr -w user.leanedit keep" else "setfattr -n user.leanedit -v keep"
+  let getter := if onMac then "/usr/bin/xattr -p user.leanedit" else "getfattr --only-values -n user.leanedit"
+  IO.FS.writeFile path "attr\n"
+  if (← IO.Process.output {cmd:="/bin/sh",args:=#["-c",setter++" \""++path++"\""]}).exitCode == 0 then
+    discard <| saveDocument (← openDocument path) "attr kept\n" path
+    check "extended attributes survive save" ((← shellOut (getter++" \""++path++"\"")) == "keep")
+  else IO.println "SKIP: extended attributes (no xattr tool or file system support)"
+  if root then IO.println "SKIP: read-only file and read-only folder (running as root)"
+  else
+    -- #21: a read-only file is not replaced behind the user's back.
+    IO.FS.writeFile path "read only\n"
+    discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["444",path]}
+    expectFailure "save refuses a read-only file" (discard <| saveDocument (← openDocument path) "Zread only\n" path)
+    check "refused read-only save keeps the bytes" ((← IO.FS.readFile path) == "read only\n")
+    discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["644",path]}
+    -- #33: a writable file in a folder the user cannot write is saved in place.
+    let folder := path++"-rodir"
+    IO.FS.createDirAll folder
+    let inner := (System.FilePath.mk folder / "f.txt").toString
+    IO.FS.writeFile inner "w\n"
+    discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["666",inner]}
+    discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["555",folder]}
+    try
+      discard <| saveDocument (← openDocument inner) "wx\n" inner
+      check "a writable file in a read-only folder is saved" ((← IO.FS.readFile inner) == "wx\n")
+    finally
+      discard <| IO.Process.output {cmd:="/bin/chmod",args:=#["755",folder]}
+      IO.FS.removeDirAll folder
+
 def selfTests : IO Unit := do
   check "native entry point stays on the OS main thread" (← isMainThread)
   let worker ← IO.asTask (tkInit true) .dedicated
@@ -1949,6 +2012,7 @@ def selfTests : IO Unit := do
       let doc ← openDocument path
       discard <| saveDocument doc "mode kept" path
       check "file permissions survive save" ((← tk #["expr",← tk #["file","attributes",path,"-permissions"]]) == "416")
+      saveMetadataTests path
     cmd #["set","::oversizeFile",path]
     script "set fd [open $::oversizeFile r+]; chan truncate $fd 16777217; close $fd"
     expectFailure "oversized sparse file is rejected before decoding" (discard <| openDocument path)
