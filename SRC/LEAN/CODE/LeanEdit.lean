@@ -411,9 +411,27 @@ def feedback (id msg : String) : IO Unit := cmd #["set",id++"_feedback",msg]
 -- it, so it could otherwise open behind another LeanEdit window (seen on Linux).
 def raiseWindow (id : String) : IO Unit := do
   if ← widgetExists id then cmd #["wm","deiconify",id]; cmd #["raise",id]
+-- On Windows, after a dialog (the message box below, ask, choose) had closed, the keyboard
+-- did not come back to the text: typing and shortcuts did nothing until a click in the text.
+-- Give it back to the widget that had it before the dialog, if that still exists, else to
+-- the window's text; not while another dialog holds the grab. Read `before` before
+-- raiseWindow: on Windows its `wm deiconify` can move the keyboard to the window itself.
+-- Linux and macOS are left as they are; the GUI self-test sets windowsOnly := false.
+def returnKeyboard (id before : String) (windowsOnly := true) : IO Unit := do
+  if windowsOnly && !onWindows then return
+  try
+    if !(← widgetExists id) then return
+    if (← tk #["grab","current",id]) != "" then return
+    let keep := before != "" && before != id && truth (← tk #["winfo","exists",before])
+    let text := (← getWindow id).pane
+    cmd #["focus","-force",if keep then before else text]
+  catch _ => pure ()
 def message (id title body : String) (kind := "ok") : IO String := do
+  let before ← tk #["focus"]
   raiseWindow id
-  tk #["tk_messageBox","-parent",id,"-title",title,"-message",body,"-type",kind]
+  let answer ← tk #["tk_messageBox","-parent",id,"-title",title,"-message",body,"-type",kind]
+  returnKeyboard id before
+  return answer
 def alert (id title body : String) : IO Unit := do discard <| message id title body
 -- The file format the status bar shows (LIN-5): encoding, BOM and the line ending kept on save.
 def formatLabel (doc : Document) : String :=
@@ -502,6 +520,7 @@ def install (id : String) (doc : Document) : IO Unit := do
   updateStatus id
 
 def ask (id title prompt initial : String) : IO (Option String) := do
+  let before ← tk #["focus"]
   let dialog := id++".prompt"
   if ← widgetExists dialog then cmd #["destroy",dialog]
   cmd #["toplevel",dialog]; cmd #["wm","title",dialog,title]; cmd #["wm","transient",dialog,id]
@@ -515,12 +534,14 @@ def ask (id title prompt initial : String) : IO (Option String) := do
   cmd #["bind",dialog,"<Return>",accept]; cmd #["bind",dialog,"<Escape>","destroy "++dialog]
   raiseWindow id; cmd #["::tk::PlaceWindow",dialog,"widget",id]
   cmd #["grab","set",dialog]; cmd #["focus",dialog++".entry"]; cmd #["tkwait","window",dialog]
+  returnKeyboard id before
   if truth (← tk #["set",id++"_accepted"]) then return some (← tk #["set",id++"_answer"])
   return none
 
 -- A question with its own buttons; returns the chosen value, or "" for Escape or closing.
 -- Built like ask: transient for, raised with and centred on the window it is about.
 def choose (id title body : String) (buttons : List (String × String)) : IO String := do
+  let before ← tk #["focus"]
   let dialog := id++".choice"
   if ← widgetExists dialog then cmd #["destroy",dialog]
   cmd #["toplevel",dialog]; cmd #["wm","title",dialog,title]; cmd #["wm","transient",dialog,id]
@@ -537,6 +558,7 @@ def choose (id title body : String) (buttons : List (String × String)) : IO Str
   -- The last button is Cancel: the safe choice has the focus.
   cmd #["grab","set",dialog]; cmd #["focus",dialog++s!".buttons.b{buttons.length-1}"]
   cmd #["tkwait","window",dialog]
+  returnKeyboard id before
   tk #["set",id++"_choice"]
 
 /-- Which save conflict applies (LIN-4), from what Save compares: the destination after
@@ -2301,6 +2323,43 @@ def guiTests : IO Unit := do
     ((← tk #[other++".menu.shell","entrycget","Execute Command…","-state"]) == "disabled")
   script "proc tk_messageBox {args} {error $args}"
   closeWindow other
+  -- The keyboard goes back to the text after a dialog closes (lost on Windows otherwise).
+  let textPane := (← getWindow id).pane
+  let status := id++".status"
+  let focusAfter : String → IO Unit → IO String := fun start action => do
+    cmd #["focus","-force",start]; cmd #["update"]
+    action; cmd #["update"]
+    tk #["focus"]
+  check "GUI after a dialog the keyboard goes back to the widget that had it"
+    ((← focusAfter textPane (returnKeyboard id status (windowsOnly := false))) == status)
+  check "GUI after a dialog the keyboard goes to the text if that widget is gone"
+    ((← focusAfter status (returnKeyboard id (id++".gone") (windowsOnly := false))) == textPane)
+  check "GUI after a dialog the keyboard goes to the text if the window itself had it"
+    ((← focusAfter status (returnKeyboard id id (windowsOnly := false))) == textPane)
+  check "GUI after a dialog the keyboard goes to the text if no widget had it"
+    ((← focusAfter status (returnKeyboard id "" (windowsOnly := false))) == textPane)
+  cmd #["grab","set",status]
+  let held ← focusAfter status (returnKeyboard id textPane (windowsOnly := false))
+  cmd #["grab","release",status]
+  check "GUI the keyboard stays put while another dialog holds the grab" (held == status)
+  check "GUI the keyboard is left alone when the window is gone"
+    ((← focusAfter status (returnKeyboard (id++"999") textPane (windowsOnly := false))) == status)
+  if onWindows then
+    -- The real dialogs, opened with the keyboard in the text and closed by a timer
+    -- (the message box with its OK button, the others as Escape closes them).
+    let closeLater := fun (dialog : String) => cmd #["after","300","catch {destroy "++dialog++"}"]
+    let opened : IO Unit → IO String := fun action => do
+      cmd #["focus","-force",textPane]; cmd #["update"]
+      action; cmd #["update"]
+      tk #["focus"]
+    script ("proc tk_messageBox {args} {after 300 {catch {" ++ id ++ ".__tk__messagebox.ok invoke}}; original_messageBox {*}$args}")
+    check "GUI Windows: the keyboard is back in the text after a message box"
+      ((← opened (alert id "Test" "Closed by the test.")) == textPane)
+    script "proc tk_messageBox {args} {error $args}"
+    check "GUI Windows: the keyboard is back in the text after a prompt"
+      ((← opened (do closeLater (id++".prompt"); discard <| ask id "Test" "Closed by the test." "")) == textPane)
+    check "GUI Windows: the keyboard is back in the text after a question"
+      ((← opened (do closeLater (id++".choice"); discard <| choose id "Test" "Closed by the test." [("Cancel","cancel")])) == textPane)
   dispatch id "shortcut_help" #[]
   let help := (← windows.get).back!.id
   check "GUI Keyboard Shortcuts keeps its title" ((← tk #["wm","title",help]) == "Keyboard Shortcuts — LeanEdit")
