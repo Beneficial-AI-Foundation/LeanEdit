@@ -844,7 +844,7 @@
   },
   "sha256": {
     "SRC/BUILD/check_proofs.py": "e482a0edf6a0f296ec3163bdced41f359e6149f0ce72f428b35b76e31ec8af76",
-    "SRC/LEAN/CODE/LeanEdit.lean": "c29741c48c3475fb6034bd166faed982afa8f629b063433371eaa666fd8a2dec",
+    "SRC/LEAN/CODE/LeanEdit.lean": "53e51deeccfa7fc7a27646f23ceb833d26e2881587f1d0d85e939aa684ef1df6",
     "SRC/LEAN/PROOF/All.lean": "6d609a410804a4e0487c167f57b82a51555c80e34f546407cc088c63010e34a2",
     "SRC/LEAN/PROOF/Counterexamples.lean": "e274c1963137e1c66398498546bb7bda53d468a0c954a7327621a0a24b981f32",
     "SRC/LEAN/PROOF/Editing.lean": "240a97833041fb6c2bdd2365e253cf636246e072dc92f0e3cd353dc9eadbaf12",
@@ -883,9 +883,9 @@
     "SRC/LEAN/SPEC/catalogue.json": "76d67e100c4ec4c85d29f61160f11b39f55a667d911ee503634e818880cb1e68",
     "SRC/LEAN/TCL/resource_guard.tcl": "a9ab988bf4e0912add9dab03c66cba78ddabe1f24485356987c93af2df4ac4cd",
     "SRC/LEAN/TCL/resource_guard_tests.tcl": "21cb445a0e902c2bd72acf232a44712d8218c432ac1a576040c7fb845e3b03e5",
-    "SRC/LEAN/lakefile.toml": "2b96197290aa309553c775b5a45eaef1fdf66171a2b2b2f43af7bfbc262ea766",
+    "SRC/LEAN/lakefile.toml": "c5b3feacbfc43caa116fb88f6ffcde670715dd4abf2348ea15b4fdd87f93abdc",
     "SRC/LEAN/lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47",
-    "SRC/NATIVE/bridge.c": "bf8f9694bff21beb60ae93119614be5179eeb31ccb624359473b6650e78da85f",
+    "SRC/NATIVE/bridge.c": "0e7179b3f7b27c2443d71155a3f4f545f48638450faa81a3a04d38e1a7cfd3e3",
     "SRC/TOOLS/specs_csv.py": "5d52d7ccfdf3b49772253f0192c79cc21bcfcb9e5172d265809d1a770f16ede9",
     "lean-toolchain": "bc84812c94489d1e3e191baa1dc10d5eb684382d7fe9d2a5ab085e72c1c67e47"
   }

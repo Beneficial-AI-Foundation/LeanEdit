@@ -1,6 +1,36 @@
 LeanEdit release notes. The archives for Linux and Windows ship a short README of
 their own (SRC/DOC/README-Linux.txt, README-Windows.txt); this file is the history.
 
+LeanEdit 1.4.2 — fixes from the GitHub issues (18 DECEMBER 2026)
+macOS build number 15. Same specifications and proofs as 1.4.0 (103 checks).
+Saving (Linux and macOS):
+- A read-only file is not replaced; Save says so and suggests Save As (#21).
+- The group, ACL and extended attributes of the file are kept (#22, #32).
+- A file with other hard links is written in place, so every name changes (#23).
+- New files follow the umask instead of mode 600 (#31).
+- A writable file in a folder the user cannot write is saved (#33).
+- A symbolic link (for example the preferences file) stays a link (#42).
+Text:
+- A file with a NUL character is refused instead of being cut at the NUL (#16).
+- Pasted text and shell output with CRLF or CR are changed to LF, so they can be
+  saved; Ctrl+Alt+M and Ctrl+Alt+@ are gone (#37, #44).
+- Tk send is turned off, so other X programs cannot run code in LeanEdit (#30).
+- Print previews are deleted when LeanEdit quits (#39).
+- Undo works in files of 4 MiB and more: deletes are charged by their size (#36).
+Editing:
+- Fill Paragraph keeps the next line (#19); Shift Right/Left keeps the block
+  selected (#47); rectangles keep short rows (#25); Match Bracket works from a
+  closing quote (#28); Open Selected expands ~ (#34).
+- Revert and Local mode on no longer ask needless questions (#20); a failing step
+  ends Repeat with one message (#35); Execute Command with 4 windows open refuses
+  before running (#40).
+- A deleted file shows the notice bar instead of a box (#38), and the notice text
+  wraps (#48). The file watch reads the file only when it changed (#41).
+- Open errors name the file and the reason; Replace All names its 10,000-match
+  limit; without a display LeanEdit says so and exits with status 1 (#43, #27, #18).
+- Undo keeps 100 steps instead of 8 (#45, proposal).
+- 175 native assertions and 69 GUI tests.
+
 LeanEdit 1.4.1 — saving in the home folder from the Snap package (18 DECEMBER 2026)
 macOS build number 14. Same specifications and proofs as 1.4.0.
 - On Linux and macOS a save stages the new bytes in a hidden file beside the

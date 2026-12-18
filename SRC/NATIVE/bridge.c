@@ -287,7 +287,7 @@ lean_object *editor_tk_init(uint8_t gui) {
     startup[0] = 0;
     if (executable_path(exe,sizeof(exe)) != 0) return failure("Cannot determine the executable path.");
     if (executable_directory(exe, resolved, sizeof(resolved)) == 0) {
-        if (gui) trace_startup("native GUI startup: LeanEdit 1.4.1");
+        if (gui) trace_startup("native GUI startup: LeanEdit 1.4.2");
         snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tcl9.0",resolved);
         if (readable(library)) set_env("TCL_LIBRARY",library);
         snprintf(library,sizeof(library),"%s" EDITOR_RESOURCES "/tk9.0",resolved);

@@ -44,9 +44,9 @@
 \vspace{7pt}
 {\large User guide, test catalogue and first formal proofs\par}
 \vspace{5pt}
-LeanEdit 1.4.1 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 18 December 2026
+LeanEdit 1.4.2 \quad | \quad Lean 4.35.0-rc3 \quad | \quad 18 December 2026
 \vspace{8pt}\hrule\vspace{8pt}
-\note{\textbf{Current status.} LeanEdit 1.4.1 has Local mode (on at startup),
+\note{\textbf{Current status.} LeanEdit 1.4.2 has Local mode (on at startup),
 lossless-save checks, private clipboard routing, settings-only preferences and file-write gates.
 There are \textbf{161 native test assertions}, \textbf{9 build-guard tests}, and
 \textbf{103 checked Lean theorems}. These are selected component proofs, not a
@@ -115,7 +115,7 @@ window visually; one early short-lived run remained unexplained.
 The actual startup code fix was \code{LEAN_MAIN_USE_THREAD=0} in 1.0.1. Later
 Wish-console and startup-script changes remain in place but are not credited
 with correcting the stale-process problem. For a new test, use
-\code{open -n} with the app path. Version 1.4.1 creates no startup log. If necessary, inspect the current PID with
+\code{open -n} with the app path. Version 1.4.2 creates no startup log. If necessary, inspect the current PID with
 \code{lsappinfo list} and \code{sample <pid> 1}; compare its launch time and
 version with the bundle. Never terminate the historical PID without checking
 which process currently owns it. Save documents before quitting healthy instances.

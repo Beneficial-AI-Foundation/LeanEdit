@@ -18,8 +18,8 @@ import Init.Data.ByteArray.Lemmas
 
 /- macOS, Windows or Linux, chosen at compile time for the native target. -/
 -- The VeriApps release this source is for; About and --version show it (LIN-6).
--- Change it with each release tag (v1.4.1, ...).
-def appRelease : String := "1.4.1"
+-- Change it with each release tag (v1.4.2, ...).
+def appRelease : String := "1.4.2"
 
 def onMac : Bool := System.Platform.isOSX
 def onWindows : Bool := System.Platform.isWindows
