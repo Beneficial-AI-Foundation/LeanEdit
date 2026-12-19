@@ -22,7 +22,7 @@ This repository holds only what is needed to build and verify LeanEdit.
 
 - Multiple document windows, a live Window menu, split panes and explicit activation on editor clicks.
 - Search and replacement, rectangular selections, indentation, paragraph filling, macros and undo.
-- UTF-8 files with BOM/newline handling, save-conflict checks and atomic replacement. Saving rejects output that would change the text when reopened.
+- UTF-8 files with BOM/newline handling, save-conflict checks and normally atomic replacement. Saving rejects output that would change the text when reopened.
 - Local mode, enabled at startup under Preferences: blocks Shell and Print, uses a private clipboard and rejects remote-volume file access.
 - Preferences: **Save preference file: ON/OFF**, default ON. Only wrapping, status visibility, font size and the switch are persisted. No automatic document backups or startup logs.
 - Admission limits: 16 MiB files, 8 MiB editable UTF-8 text, four windows, two panes per window, 10,000 matches for Replace All, bounded undo, macros and shell output.
@@ -30,6 +30,18 @@ This repository holds only what is needed to build and verify LeanEdit.
 Local mode is an application policy. Other programs and cloud-sync services
 remain outside it. Resource limits reject oversized requests but do not reserve
 RAM or establish whole-application crash freedom.
+
+### Saving on Linux and macOS
+
+LeanEdit normally writes a temporary file beside the original and renames it
+into place. If a file has other hard links, or its folder allows writing the
+file but prevents replacement, LeanEdit updates the existing file in place.
+This preserves the links, but a crash or power loss can interrupt the write.
+
+Before an in-place save, LeanEdit keeps the original bytes in memory. If the
+write fails, it tries to restore them. The error tells you whether the file
+was unchanged, restored, or may be damaged. If it may be damaged, keep the
+window open and use **Save As** to save your edits to another location.
 
 ## Source layout and dependency layers
 
