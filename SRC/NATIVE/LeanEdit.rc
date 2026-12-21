@@ -1,0 +1,4 @@
+/* LeanEdit.exe's icon (Explorer, Start menu and desktop shortcuts), made from
+   SRC/ASSETS/4-graphite.png. The windows themselves take theirs from the Tk DLL's
+   "tk" icon, which build_tcltk_windows.sh replaces with the same file. */
+1 ICON "../ASSETS/LeanEdit.ico"

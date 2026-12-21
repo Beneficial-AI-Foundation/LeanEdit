@@ -427,10 +427,17 @@ def build_windows(parser, options, toolchain, prefix):
         '-nostdinc', '-isystem', clang_headers[-1], '-isystem', sysroot / 'include',
         '-I', toolchain / 'include', '-I', SOURCE / 'NATIVE/vendor/tcl9.0.4',
         '-c', SOURCE / 'NATIVE/bridge.c', '-o', bridge)
+    # The program's icon (SRC/ASSETS/LeanEdit.ico, from the same artwork as the macOS
+    # and Linux icon) as a resource object; relative paths keep it independent of ROOT.
+    windres = sysroot / 'bin/windres.exe'
+    if not windres.exists():
+        parser.error('--mingw-sysroot lacks bin/windres.exe (install its llvm-tools).')
+    icon = BUILD / 'LeanEdit-icon.o'
+    run(windres, '-i', (SOURCE / 'NATIVE/LeanEdit.rc').relative_to(ROOT), '-O', 'coff', '-o', icon)
     # No timestamps or build paths in the image: the same inputs give the same bytes.
     # Programs start through bridge.c's editor_process_spawn (cmd.exe, default browser).
     run(toolchain / 'bin/leanc.exe', '-O2', *prefix_map, '-Dlean_io_process_spawn=editor_process_spawn',
-        '-o', tree / 'LeanEdit.exe', generated / 'LeanEdit.c', bridge,
+        '-o', tree / 'LeanEdit.exe', generated / 'LeanEdit.c', bridge, icon,
         '-L', prefix / 'lib', '-ltcl90', '-ltcl9tk90',
         '-Wl,--subsystem,windows', '-Wl,--no-insert-timestamp', '-Wl,--build-id=none')
     imports = {tree / name: pe_imports(tree / name) for name in ('LeanEdit.exe',) + WINDOWS_DLLS}
