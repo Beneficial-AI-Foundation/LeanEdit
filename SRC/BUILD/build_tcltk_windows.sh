@@ -4,8 +4,10 @@
 # x86_64-w64-windows-gnu -- the same target and C runtime as Lean's leanc).
 # Called by release_windows.ps1; runs offline.
 #
-#   build_tcltk_windows.sh <tcl9.0.4-src.tar.gz> <tk9.0.4-src.tar.gz> <work dir>
+#   build_tcltk_windows.sh <tcl9.0.4-src.tar.gz> <tk9.0.4-src.tar.gz> <work dir> [<icon.ico>]
 #
+# With <icon.ico>, that file replaces Tk's own tk.ico: Tk gives every toplevel
+# window (title bar, taskbar, Alt+Tab) the "tk" icon of tcl9tk90.dll.
 # Installs into <work dir>/tcltk (bin/tcl90.dll, bin/tcl9tk90.dll,
 # lib/libtcl90.dll.a, lib/libtcl9tk90.dll.a, lib/tcl9.0, lib/tk9.0, lib/tcl9).
 # The DLLs do not depend on <work dir>: see the CFG_ paths below.
@@ -13,6 +15,7 @@ set -euo pipefail
 tcl_archive=$1
 tk_archive=$2
 work=$3
+icon=${4:-}
 jobs=${JOBS:-4}
 
 rm -rf "$work/tcl" "$work/tk" "$work/tcltk"
@@ -51,6 +54,9 @@ make -j"$jobs" LDFLAGS_OPTIMIZE="$link_flags"
 make install LDFLAGS_OPTIMIZE="$link_flags"
 
 cd "$work/tk/win"
+if [ -n "$icon" ]; then
+    cp "$icon" rc/tk.ico
+fi
 ./configure --prefix="$work/tcltk" --enable-64bit --enable-shared --disable-zipfs --with-tcl="$work/tcl/win"
 make -j"$jobs" LDFLAGS_OPTIMIZE="$link_flags"
 make install LDFLAGS_OPTIMIZE="$link_flags"

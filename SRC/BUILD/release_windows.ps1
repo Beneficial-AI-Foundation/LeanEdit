@@ -16,10 +16,12 @@
     1. check every input's SHA-256;
     2. unpack MSYS2 and install the pinned packages from local files (pacman -U);
        unpack Lean and Python;
-    3. build Tcl/Tk 9.0.4 from source (build_tcltk_windows.sh, MSYS2 CLANG64);
+    3. build Tcl/Tk 9.0.4 from source (build_tcltk_windows.sh, MSYS2 CLANG64),
+       with SRC\ASSETS\LeanEdit.ico as Tk's window icon;
     4. check the specifications and proofs and compare the regenerated record
        with the committed verification.json, byte for byte;
-    5. build.py: Lean -> C -> LeanEdit.exe, bundle Tcl/Tk, run --self-test,
+    5. build.py: Lean -> C -> LeanEdit.exe (with its icon, SRC\NATIVE\LeanEdit.rc),
+       bundle Tcl/Tk, run --self-test,
        and pack dist/LeanEdit-windows-x86_64.zip deterministically
        (sorted names, every timestamp = SOURCE_DATE_EPOCH);
     6. copy the zip to -Out and print its SHA-256.
@@ -163,7 +165,8 @@ $u = @{}
 foreach ($k in 'tcl9.0.4-src.tar.gz', 'tk9.0.4-src.tar.gz') { $u[$k] = (& $Bash --noprofile --norc -c "cygpath -u '$($Files[$k])'").Trim() }
 $WorkUnix = (& $Bash --noprofile --norc -c "cygpath -u '$Work'").Trim()
 $SrcUnix = (& $Bash --noprofile --norc -c "cygpath -u '$Src'").Trim()
-Invoke-Msys "JOBS=$Jobs bash '$SrcUnix/SRC/BUILD/build_tcltk_windows.sh' '$($u['tcl9.0.4-src.tar.gz'])' '$($u['tk9.0.4-src.tar.gz'])' '$WorkUnix'"
+# LeanEdit's icon becomes Tk's window icon (tk.ico in tcl9tk90.dll).
+Invoke-Msys "JOBS=$Jobs bash '$SrcUnix/SRC/BUILD/build_tcltk_windows.sh' '$($u['tcl9.0.4-src.tar.gz'])' '$($u['tk9.0.4-src.tar.gz'])' '$WorkUnix' '$SrcUnix/SRC/ASSETS/LeanEdit.ico'"
 
 Step 'Checking the specifications and proofs against the committed record'
 $Record = Join-Path $Src 'verification.json'

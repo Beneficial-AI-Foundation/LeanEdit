@@ -229,7 +229,10 @@ no specification or proof changes. The result is `dist/LeanEdit/`: `LeanEdit.exe
   command that writes non-ASCII text in the console code page.
 - `LeanEdit.exe` is a GUI program. Started from a console it attaches to it, so
   `LeanEdit.exe --self-test | more` shows the test report.
-- The program is not Authenticode-signed and has no icon of its own yet.
+- The program is not Authenticode-signed. Its icon is `SRC/ASSETS/LeanEdit.ico` (16 to
+  256 px, made from the same `4-graphite.png` artwork): `SRC/NATIVE/LeanEdit.rc` links it
+  into `LeanEdit.exe` (Explorer, Start menu, shortcuts), and `build_tcltk_windows.sh` puts
+  it in place of Tk's `tk.ico`, which Tk uses for every window (title bar, taskbar).
 
 The VeriApps release build is `[platform.windows-x86_64]` in `veriapps-build.toml`; it runs
 `SRC/BUILD/release_windows.ps1`, which builds everything from pinned sources.
