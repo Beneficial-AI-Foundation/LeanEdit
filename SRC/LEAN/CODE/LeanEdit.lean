@@ -1402,13 +1402,32 @@ def refreshExportMenus : IO Unit := do
     for (menu,label) in exportMenuItems do
       cmd #[w.id++".menu."++menu,"entryconfigure",label,"-state",state]
 
-/-- The height of a new window. Tk's geometry leaves out the title bar, and on
-    Windows the taskbar covers the bottom of the screen, so 700 pixels on an
-    800-pixel screen hide the status bar there; keep the window within the screen. -/
-def newWindowHeight : IO Nat := do
-  if !onWindows then return 700
-  let screen := number (← tk #["winfo","screenheight","."])
-  return max 300 (min 700 (screen - 200))
+/-- Where a new window opens on Windows, as (height, x, y); the width stays 950.
+    Windows itself cascades new windows down to the bottom of the screen, not of the
+    work area (the screen without the taskbar), so the status bar of the first window
+    often opened under the taskbar. Instead, window number `count` (0 to 3) opens
+    30 pixels further right and down than the one before, and all four keep their
+    title bar, menu bar and status bar inside the work area. `frameWidth` and
+    `frameHeight` are what the borders, title bar and menu bar add to the size Tk is
+    given. -/
+def windowsPlacement (workWidth workHeight frameWidth frameHeight count : Nat) : Nat × Nat × Nat :=
+  let y := 30 + 30 * (count % maxWindows)
+  let height := max 300 (min 700 (workHeight - frameHeight - 30 * maxWindows))
+  (height, min y (workWidth - 950 - frameWidth), y)
+
+/-- The geometry of a new window: 950x700, placed by the window manager, except on
+    Windows (see `windowsPlacement`). There the work area is taken as the screen less
+    36 points for a taskbar at the bottom (48 pixels at 100 % scale, as on Windows 11).
+    Tk's `wm maxsize` is no help: on Windows 11 it gave the whole screen. At 100 % scale
+    the frame adds about 16x60 pixels (12x45 points). The GUI self-test sets
+    windowsOnly := false. -/
+def newWindowGeometry (windowsOnly := true) : IO String := do
+  if windowsOnly && !onWindows then return "950x700"
+  let pixels (size : String) : IO Nat := do return number (← tk #["winfo","pixels",".",size])
+  let workWidth := number (← tk #["winfo","screenwidth","."])
+  let workHeight := number (← tk #["winfo","screenheight","."]) - (← pixels "36p")
+  let (height, x, y) := windowsPlacement workWidth workHeight (← pixels "12p") (← pixels "45p") (← windows.get).size
+  return s!"950x{height}+{x}+{y}"
 
 def newWindow (doc : Document := {}) : IO String := do
   if (← windows.get).size >= maxWindows then
@@ -1418,7 +1437,7 @@ def newWindow (doc : Document := {}) : IO String := do
   serial.modify (·+1)
   let id := s!".e{← serial.get}"
   let pane := id++".frame.t0"
-  cmd #["toplevel",id]; cmd #["wm","geometry",id,s!"950x{← newWindowHeight}"]; cmd #["wm","minsize",id,"500","300"]
+  cmd #["toplevel",id]; cmd #["wm","geometry",id,← newWindowGeometry]; cmd #["wm","minsize",id,"500","300"]
   cmd #["wm","protocol",id,"WM_DELETE_WINDOW",← actionScript id #["close"]]
   cmd #["frame",id++".frame"]; cmd #["pack",id++".frame","-fill","both","-expand","1"]
   cmd #["grid","rowconfigure",id++".frame","0","-weight","1"]
@@ -2214,6 +2233,17 @@ def selfTests : IO Unit := do
   check "shortcut list uses the menu wording for Redo and Save As"
     (shortcutDescription #["undo","1"] == "Edit > Redo" && shortcutDescription #["save","1"] == "File > Save As…"
       && keyLabel "Control-Shift-S" == "Shift+Ctrl+S")
+  -- Work areas of 1280x800, 1024x768, 1366x768 and 1920x1080 screens with a taskbar, and a
+  -- frame of 16x60 pixels, as on Windows 11 at 100 % scale (a 950x600 window was 966x659).
+  check "new windows on Windows keep the title bar and status bar inside the work area"
+    ([(1280,752),(1024,720),(1366,728),(1920,1032)].all fun (width,height) =>
+      (List.range maxWindows).all fun count =>
+        let (h,x,y) := windowsPlacement width height 16 60 count
+        decide (y + 60 + h ≤ height ∧ x + 950 + 16 ≤ width ∧ 300 ≤ h))
+  check "new windows on Windows cascade and keep 700 pixels where the screen has room"
+    ((List.range maxWindows).map (fun count => windowsPlacement 1280 752 16 60 count)
+        == [(572,30,30),(572,60,60),(572,90,90),(572,120,120)]
+      && windowsPlacement 1920 1032 16 60 0 == (700,30,30) && windowsPlacement 1024 720 16 60 3 == (540,58,120))
   IO.println s!"{← testsPassed.get} native Lean tests passed."
 
 /-- True when this process's stdout is /dev/null (checked by a child that inherits it).
@@ -2305,6 +2335,14 @@ def guiTests : IO Unit := do
   check "GUI Show / Hide Status keeps the status bar visible in a small window"
     ((← statusVisible "500x300") && (← tk #["pack","slaves",id]) == s!"{id}.status {id}.frame")
   cmd #["wm","geometry",id,ownSize]; cmd #["update"]
+  -- The Windows geometry of a new window, computed on every system, keeps it on the screen.
+  let geometry ← newWindowGeometry (windowsOnly := false)
+  let place := ((geometry.splitOn "x").getD 1 "").splitOn "+"
+  let (height, y) := (number (place.getD 0 ""), number (place.getD 2 ""))
+  let frame := number (← tk #["winfo","pixels",".","45p"])
+  check "GUI the Windows geometry of a new window keeps it on the screen"
+    (geometry.startsWith "950x" && place.length == 3 &&
+      decide (300 ≤ height ∧ height ≤ 700 ∧ y + frame + height ≤ number (← tk #["winfo","screenheight","."])))
   -- Modal dialogs become failures in the automated GUI suite.
   script "rename tk_messageBox original_messageBox; proc tk_messageBox {args} {error $args}"
   let shows := fun (text part : String) => (text.splitOn part).length > 1
