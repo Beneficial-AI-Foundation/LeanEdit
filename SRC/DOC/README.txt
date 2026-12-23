@@ -274,8 +274,12 @@ incorrectly attributed solely to the restricted build session.
 Files must be UTF-8. Saves retain the original BOM and newline style (a file with
 mixed line endings is saved with the first kind it contains), preserve
 unchanged file bytes, and prompt before overwriting a changed/deleted file or an
-existing Save As destination. Files are staged beside the destination before
-atomic replacement. The app checks open files for external changes periodically.
+existing Save As destination. LeanEdit checks open files for external changes
+periodically. It normally stages files beside the destination and renames them.
+On Linux and macOS it writes in place to preserve hard links or when the folder
+prevents replacement. If that write fails, LeanEdit tries to restore the
+original bytes from memory. If the error says the file may be damaged, use
+Save As to save your edits elsewhere before closing the window.
 Print opens a local HTML preview in your browser, where Command-P prints it.
 
 BUILD (from the parent project directory)

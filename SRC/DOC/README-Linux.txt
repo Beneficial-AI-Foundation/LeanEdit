@@ -28,6 +28,12 @@ stored: line wrapping, status bar, font size and this switch, in
 ~/.config/leanedit.preferences. No document text, clipboard, searches or file
 names are stored. LeanEdit writes no logs or automatic backups.
 
+SAVING
+LeanEdit normally replaces the file in one step. It writes in place to preserve
+hard links or when the folder prevents replacement. If that write fails, it
+tries to restore the original bytes. If LeanEdit warns the file may be damaged,
+use Save As to save your edits elsewhere before closing the window.
+
 ON LINUX
 Shortcuts use Ctrl (Help > Keyboard Shortcuts lists them). Shell commands run
 with /bin/sh, and Cancel stops the command's whole process group. Print opens a

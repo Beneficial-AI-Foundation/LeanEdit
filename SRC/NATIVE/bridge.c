@@ -27,6 +27,7 @@
 #define EDITOR_PATH_MAX 32768
 #else
 #include <unistd.h>
+#include <sys/resource.h>
 #include <pthread.h>
 #include <signal.h>
 #define EDITOR_PATH_MAX PATH_MAX
@@ -760,22 +761,65 @@ static void copy_metadata(int dir, const char *name, int fd, const struct stat *
 #endif
     close(src);
 }
-/* Write the bytes into the existing file itself. Used only where replacing it
-   would break something the user relies on: other hard links to the file, or a
-   folder the user may not write (the rename needs it). Not atomic. */
-static int write_in_place(int dir, const char *name, const unsigned char *data, size_t size) {
-    int fd=openat(dir,name,O_WRONLY|O_NOFOLLOW|O_CLOEXEC);
-    if (fd<0) return -1;
+/* Start at offset zero on both the first attempt and a possible rollback.
+   The caller needs to know if a failed write could have changed any bytes. */
+static int write_contents(int fd, const unsigned char *data, size_t size, int *changed) {
     size_t done=0;
     while (done<size) {
-        ssize_t n=write(fd,data+done,size-done);
+        ssize_t n=pwrite(fd,data+done,size-done,(off_t)done);
         if (n<0 && errno==EINTR) continue;
-        if (n<=0) { int e=errno ? errno : EIO; close(fd); errno=e; return -1; }
+        if (n<0) return -1;
+        if (!n) { errno=EIO; return -1; }
+        *changed=1;
         done+=(size_t)n;
     }
-    if (ftruncate(fd,(off_t)size)<0 || fsync(fd)<0) { int e=errno; close(fd); errno=e; return -1; }
-    return close(fd);
+    if (ftruncate(fd,(off_t)size)<0) return -1;
+    *changed=1;
+    return fsync(fd);
 }
+
+enum save_state { UNCHANGED, RESTORED, UNCERTAIN, SAVED };
+
+/* Replacing the inode would break hard links or require directory rights.
+   Keep a bounded, in-memory copy of the actual destination, which can differ
+   from the document we opened (Save As or an authorized overwrite). */
+static enum save_state save_in_place(int fd, size_t old_size, const unsigned char *data, size_t size) {
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_FSIZE,&limit)<0) return UNCHANGED;
+    if (limit.rlim_cur!=RLIM_INFINITY && (size>limit.rlim_cur || old_size>limit.rlim_cur)) {
+        errno=EFBIG;
+        return UNCHANGED;
+    }
+    unsigned char *old=malloc(old_size ? old_size : 1);
+    if (!old) return UNCHANGED;
+    enum save_state state=UNCHANGED;
+    size_t done=0;
+    while (done<old_size) {
+        ssize_t n=pread(fd,old+done,old_size-done,(off_t)done);
+        if (n<0 && errno==EINTR) continue;
+        if (n<=0) { if (!n) errno=EIO; goto out; }
+        done+=(size_t)n;
+    }
+#ifdef __linux__
+    /* Catch space and quota errors without extending the file. Some file
+       systems do not support preallocation, so rollback is still needed. */
+    if (size && fallocate(fd,FALLOC_FL_KEEP_SIZE,0,(off_t)size)<0 &&
+        errno!=EOPNOTSUPP && errno!=ENOSYS && errno!=EINVAL) goto out;
+#endif
+    int changed=0;
+    if (write_contents(fd,data,size,&changed)==0) state=SAVED;
+    else if (changed) {
+        int cause=errno;
+        state=write_contents(fd,old,old_size,&changed)==0 ? RESTORED : UNCERTAIN;
+        errno=cause;
+    }
+out:;
+    int e=errno;
+    free(old);
+    errno=e;
+    return state;
+}
+
 lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint8_t local_only,
                                  uint8_t kind, uint8_t user_save, uint8_t preferences_on) {
     lean_object *refused=write_policy_error(path,bytes,kind,user_save,preferences_on);
@@ -817,11 +861,7 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
     const unsigned char *data=lean_sarray_cptr(bytes);
     /* Replacing a file that has other hard links would split them: the other
        names would keep the old text. Such a file is written in place. */
-    if (exists && st.st_nlink>1) {
-        int result=write_in_place(dir,name,data,size);
-        int e=errno; close(dir);
-        return result<0 ? failure(strerror(e)) : lean_io_result_mk_ok(lean_box(0));
-    }
+    if (exists && st.st_nlink>1) goto in_place;
     int fd=-1;
     for (unsigned visible=0;visible<2 && fd<0;++visible) {
         for (unsigned i=0;i<32;++i) {
@@ -836,9 +876,7 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
         int e=errno;
         /* The folder cannot take a new file, but the file itself is writable. */
         if (exists && (e==EACCES || e==EPERM || e==EROFS) && faccessat(dir,name,W_OK,AT_EACCESS)==0) {
-            int result=write_in_place(dir,name,data,size);
-            e=errno; close(dir);
-            return result<0 ? failure(strerror(e)) : lean_io_result_mk_ok(lean_box(0));
+            goto in_place;
         }
         close(dir);
         if (e==EACCES || e==EPERM) return failure("The folder is not writable, so the file cannot be created there. Use Save As to choose another folder.");
@@ -862,9 +900,7 @@ lean_object *editor_atomic_write(b_lean_obj_arg path, b_lean_obj_arg bytes, uint
         /* A sticky folder (such as /tmp) refuses to replace another user's file. */
         if (exists && (errno==EPERM || errno==EACCES) && faccessat(dir,name,W_OK,AT_EACCESS)==0) {
             unlinkat(dir,temp,0);
-            int result=write_in_place(dir,name,data,size);
-            int e=errno; close(dir);
-            return result<0 ? failure(strerror(e)) : lean_io_result_mk_ok(lean_box(0));
+            goto in_place;
         }
         goto fail;
     }
@@ -875,6 +911,36 @@ fail:;
     if (fd>=0) close(fd);
     unlinkat(dir,temp,0); close(dir);
     return failure(strerror(error));
+in_place:;
+    /* Recheck the opened descriptor before reading the rollback copy. */
+    int dest=openat(dir,name,O_RDWR|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    int cause=errno;
+    close(dir);
+    if (dest<0) return failure(strerror(cause));
+    struct stat current;
+    if (fstat(dest,&current)<0 || fd_is_local(dest,&local)<0) {
+        cause=errno; close(dest); return failure(strerror(cause));
+    }
+    if (current.st_dev!=st.st_dev || current.st_ino!=st.st_ino || current.st_size!=st.st_size) {
+        close(dest); return failure("The file changed during the save. Nothing was written.");
+    }
+    if (current.st_size<0 || (uint64_t)current.st_size>SIZE_MAX ||
+        !editor_file_allowed(local_only,local!=0,S_ISREG(current.st_mode),(size_t)current.st_size)) {
+        close(dest); return file_policy_error();
+    }
+    enum save_state state=save_in_place(dest,(size_t)current.st_size,data,size);
+    cause=errno;
+    if (close(dest)<0 && state!=UNCHANGED) {
+        cause=errno;
+        state=UNCERTAIN;
+    }
+    if (state==SAVED) return lean_io_result_mk_ok(lean_box(0));
+    char message[512];
+    const char *detail=state==UNCHANGED ? "Nothing was written." :
+        state==RESTORED ? "The original file was restored." :
+        "The file on disk may be damaged. Use Save As to save a copy in another folder.";
+    snprintf(message,sizeof(message),"Save failed (%s). %s",strerror(cause),detail);
+    return failure(message);
 }
 /* Stop a shell command and everything it started (used on Linux; macOS keeps
    Child.kill): a shell command runs in its own session (setsid), so its pid is
